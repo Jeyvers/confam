@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>M0 probe</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 12px; background: #fff; color: #111; }
+    button { margin: 4px 4px 4px 0; padding: 6px 10px; }
+    pre { background: #f4f4f4; padding: 8px; white-space: pre-wrap; font-size: 12px; max-height: 320px; overflow: auto; }
+    table { border-collapse: collapse; font-size: 12px; width: 100%; }
+    td, th { border: 1px solid #ddd; padding: 4px; text-align: left; vertical-align: top; }
+    .ok { color: #0a7a2f; } .bad { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <h2 id="title">M0 probe</h2>
+  <p>Step 1 needs a click (user gesture) to start the Gemini Nano download.</p>
+  <button id="status">1. Check Nano status</button>
+  <button id="init">2. Init on-device model</button>
+  <button id="one">3. One test call (on-device only)</button>
+  <button id="eval-device">4. Language eval: on-device</button>
+  <button id="eval-cloud">5. Language eval: cloud</button>
+  <pre id="log"></pre>
+  <div id="table"></div>
+  <script type="module" src="./probe.ts"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "$comment": "Verified against Firebase AI Logic docs on 2026-11-14. Update model names here only.",
+  "sdk": {
+    "web": {
+      "package": "firebase",
+      "version": "13.3.0",
+      "minForHybrid": "12.5.0",
+      "chromeMin": 139
+    },
+    "android": {
+      "firebase-ai": "18.2.0",
+      "firebase-ai-ondevice": "16.0.0-beta08",
+      "firebase-appcheck-debug": "20.1.0",
+      "minSdk": 26
+    }
+  },
+  "onDeviceLimits": {
+    "webMaxInputTokens": 9216,
+    "androidMaxInputTokens": 4000,
+    "androidMaxOutputTokensSoft": 256
+  },
+  "cloudModels": {
+    "extract": "gemini-3.5-flash-lite",
+    "verifySeller": "gemini-3.8-flash",
+    "$note": "Both support Google Search grounding per firebase.google.com/docs/ai-logic/models (checked 2026-11-14). Avoid gemini-3.6-flash (shutdown 2026-11-19)."
+  }
+}

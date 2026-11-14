@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "__APP_NAME__",
+  "description": "Check an Instagram or WhatsApp vendor before you pay.",
+  "version": "0.0.1",
+  "minimum_chrome_version": "139",
+  "permissions": ["sidePanel", "activeTab", "scripting", "storage"],
+  "host_permissions": ["https://www.instagram.com/direct/*", "https://web.whatsapp.com/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "action": { "default_title": "Open __APP_NAME__" }
+}

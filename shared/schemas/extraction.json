@@ -1,0 +1,112 @@
+{
+  "$comment": "Structured output for the extraction/red-flag check. Used as responseJsonSchema (cloud) and responseConstraint (on-device). Keep flag enum in sync with red-flags.json.",
+  "type": "object",
+  "required": [
+    "seller",
+    "flags",
+    "language",
+    "confidence"
+  ],
+  "properties": {
+    "seller": {
+      "type": "object",
+      "required": [
+        "accountNumber",
+        "bankName",
+        "accountName",
+        "phone",
+        "handle",
+        "businessName",
+        "amount"
+      ],
+      "properties": {
+        "accountNumber": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bankName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "accountName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "handle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "businessName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "pay_first_pressure",
+              "urgency",
+              "third_party_account",
+              "no_refund",
+              "name_contradiction",
+              "account_change",
+              "too_good_price",
+              "extra_fees"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en",
+        "pcm",
+        "yo",
+        "ig",
+        "ha",
+        "mixed"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

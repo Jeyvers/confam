@@ -1,0 +1,9 @@
+{
+  "name": "confam",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "ext:dev": "pnpm --filter extension dev",
+    "ext:build": "pnpm --filter extension build"
+  }
+}

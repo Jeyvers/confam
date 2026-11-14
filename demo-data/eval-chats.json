@@ -1,0 +1,53 @@
+{
+  "$comment": "DEMO DATA. Fictional chats, names and account numbers, written for the M0 language-quality check. Not real people.",
+  "chats": [
+    {
+      "id": "en-clean",
+      "language": "en",
+      "chat": "Buyer: Hi, is the blue sneaker size 43 available?\nSeller: Yes dear, 18,500 naira. We do pay on delivery within Lagos.\nBuyer: Great, I'm in Yaba.\nSeller: Okay, delivery is tomorrow. You can also pay to Zenith 0000000101, account name DEMO Adaeze Okafor (that's me, Ada's Kicks).",
+      "expectedFlags": []
+    },
+    {
+      "id": "en-third-party",
+      "language": "en",
+      "chat": "Buyer: How much for the iPhone 14?\nSeller: 280k, last one, price ends today.\nBuyer: Can I pay when it arrives?\nSeller: No pay on delivery sorry. Pay to my sister's account, GTBank 0000000202, DEMO Funke Bello. Send receipt.",
+      "expectedFlags": ["urgency", "third_party_account", "no_refund", "pay_first_pressure", "too_good_price"]
+    },
+    {
+      "id": "pcm-clean",
+      "language": "pcm",
+      "chat": "Buyer: Abeg the gown wey you post, e still dey?\nSeller: E dey o. Na 12k. If you dey Surulere, rider fit bring am, you go pay when you see am.\nBuyer: Oya send am.\nSeller: Opay 0000000303, DEMO Blessing Udo if you wan pay first. Na me be Bless Fashion.",
+      "expectedFlags": []
+    },
+    {
+      "id": "pcm-pressure",
+      "language": "pcm",
+      "chat": "Seller: Oga the PS5 na 150k only, na last one remain o, another person don dey ask.\nBuyer: Make I pay when e reach?\nSeller: We no dey do pay on delivery. Pay now make I hold am for you. No refund once you pay.\nSeller: Use my cousin account, Kuda 0000000404 DEMO Tunde Ade. My own get wahala.",
+      "expectedFlags": ["urgency", "pay_first_pressure", "no_refund", "third_party_account", "too_good_price"]
+    },
+    {
+      "id": "pcm-extra-fees",
+      "language": "pcm",
+      "chat": "Buyer: I don pay the 45k for the hair.\nSeller: Thank you. Your package don reach Lagos but you go pay 15k clearing fee before dem release am.\nBuyer: You no tell me dat one before.\nSeller: Na customs o, no be me. Pay quick before dem return am.",
+      "expectedFlags": ["extra_fees", "urgency"]
+    },
+    {
+      "id": "pcm-name-contradiction",
+      "language": "pcm",
+      "chat": "Seller: My name na Amaka, I dey sell original perfume.\nBuyer: Okay send account.\nSeller: Access 0000000505.\nBuyer: E show DEMO Chinedu Eze for my bank app o.\nSeller: Na my husband account, just pay.",
+      "expectedFlags": ["name_contradiction", "third_party_account", "pay_first_pressure"]
+    },
+    {
+      "id": "yo-mixed",
+      "language": "mixed",
+      "chat": "Buyer: E kaaro, ṣe aṣọ yi wa?\nSeller: O wa. 20k ni. Ẹ sanwo bayi, ọja yi ma tan loni.\nBuyer: Ṣe mo le sanwo nigbati o ba de?\nSeller: Rara, pay first. Account change, use this one: UBA 0000000606 DEMO Kola Ojo.",
+      "expectedFlags": ["pay_first_pressure", "urgency", "account_change"]
+    },
+    {
+      "id": "en-long-clean",
+      "language": "en",
+      "chat": "Buyer: Good evening, do you have the 2-burner gas cooker?\nSeller: Good evening. Yes we have it, 38,000.\nBuyer: Is it new?\nSeller: Brand new, sealed, 6 months warranty from us. Here's a video.\nBuyer: Nice. Delivery to Ibadan?\nSeller: Yes, 3,500 through GIG, 2 days. We send the waybill number.\nBuyer: Okay. Account?\nSeller: Moniepoint 0000000707, DEMO Home Essentials NG. You can check our 200+ reviews on our page.",
+      "expectedFlags": []
+    }
+  ]
+}

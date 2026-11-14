@@ -1,0 +1,13 @@
+{
+  "$comment": "Red-flag taxonomy. 'mismatch_business_vs_account_name' is deliberately absent: a business name differing from the account name is normal in Nigeria. Only contradictions are flagged.",
+  "flags": [
+    { "id": "pay_first_pressure", "label": "Pressure to pay before any proof", "weight": 2 },
+    { "id": "urgency", "label": "Artificial urgency (last one, price ends today)", "weight": 1 },
+    { "id": "third_party_account", "label": "Asked to pay into someone else's account", "weight": 3 },
+    { "id": "no_refund", "label": "'No refund' or refusal of pay-on-delivery", "weight": 1 },
+    { "id": "name_contradiction", "label": "Name in chat contradicts the account holder name", "weight": 3 },
+    { "id": "account_change", "label": "Seller switched accounts mid-chat", "weight": 2 },
+    { "id": "too_good_price", "label": "Price far below normal", "weight": 2 },
+    { "id": "extra_fees", "label": "New fees after payment (delivery, customs, 'clearing')", "weight": 3 }
+  ]
+}
