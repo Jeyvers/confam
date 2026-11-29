@@ -1,6 +1,5 @@
 {
-  "$comment": "Single source of truth for product naming. Rename the app here (Android mirrors appName in res/values/strings.xml).",
+  "$comment": "Single source of truth for product naming. Rename the app here.",
   "appName": "Confam",
-  "tagline": "Check before you pay.",
-  "reviewerTiers": ["Tier 1", "Tier 2", "Tier 3"]
+  "tagline": "Real buyer reviews of Instagram and TikTok sellers."
 }

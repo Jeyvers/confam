@@ -1,0 +1,16 @@
+rules_version = '2';
+// Proof screenshots. Paths are random (proofs/{reviewId}/{uuid}.jpg) and can't be listed.
+// The links are only published once a moderator approves the review; rejected proofs are deleted.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /proofs/{reviewId}/{file} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow delete: if request.auth != null && request.auth.token.email != null
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.token.email));
+    }
+  }
+}

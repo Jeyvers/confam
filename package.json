@@ -4,11 +4,9 @@
   "license": "Apache-2.0",
   "scripts": {
     "dev": "pnpm --filter web dev",
-    "build": "pnpm --filter web build && pnpm --filter functions build",
-    "release": "pnpm build && npx -y firebase-tools deploy",
-    "emulators": "pnpm --filter functions build && npx -y firebase-tools emulators:start --only functions,firestore",
+    "build": "pnpm --filter web build",
+    "release": "pnpm build && npx -y firebase-tools deploy --only hosting,firestore,storage",
     "ext:dev": "pnpm --filter extension dev",
-    "ext:build": "pnpm --filter extension build",
-    "paystack:probe": "node --env-file-if-exists=functions/.secret.local scripts/paystack-probe.mjs"
+    "ext:build": "pnpm --filter extension build"
   }
 }

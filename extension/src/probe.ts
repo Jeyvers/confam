@@ -43,7 +43,7 @@ function model(mode: Mode): GenerativeModel {
   return getGenerativeModel(ai, {
     mode,
     inCloudParams: {
-      model: models.cloudModels.extract,
+      model: models.cloudModels.fast,
       generationConfig: { responseMimeType: "application/json", responseJsonSchema },
     },
     onDeviceParams: {
@@ -121,7 +121,7 @@ async function evaluate(mode: Mode, label: string) {
 }
 
 document.getElementById("eval-device")!.onclick = () => evaluate(InferenceMode.ONLY_ON_DEVICE, "On-device (Nano)");
-document.getElementById("eval-cloud")!.onclick = () => evaluate(InferenceMode.ONLY_IN_CLOUD, `Cloud (${models.cloudModels.extract})`);
+document.getElementById("eval-cloud")!.onclick = () => evaluate(InferenceMode.ONLY_IN_CLOUD, `Cloud (${models.cloudModels.fast})`);
 
 document.getElementById("copy")!.onclick = async () => {
   await navigator.clipboard.writeText(summary.join("\n") || "No eval results yet. Click 4 and 5 first.");

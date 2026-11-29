@@ -1,0 +1,33 @@
+{
+  "$comment": "Seller agent (cloud only, Google Search grounding): name history and public mentions.",
+  "type": "object",
+  "required": ["displayName", "previousNames", "mentions", "summary"],
+  "properties": {
+    "displayName": { "type": ["string", "null"] },
+    "previousNames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "platform", "evidence"],
+        "properties": {
+          "name": { "type": "string" },
+          "platform": { "type": "string", "enum": ["instagram", "tiktok", "x", "facebook", "business_name", "other"] },
+          "evidence": { "type": "string" }
+        }
+      }
+    },
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "tone", "source"],
+        "properties": {
+          "what": { "type": "string" },
+          "tone": { "type": "string", "enum": ["complaint", "positive", "neutral"] },
+          "source": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string" }
+  }
+}

@@ -1,61 +1,53 @@
 # Confam
 
-> Check before you pay. Safety checks for social media purchases in Nigeria.
+> Real buyer reviews of Instagram and TikTok sellers, backed by proof.
 > (Working name, set in `shared/app.config.json`. The logo is `shared/brand/logo.svg`.)
 
-Entry for **#BuildHybridAI 2026**. Licensed under Apache-2.0.
+Entry for **#BuildHybridAI 2026** (Web / Chrome). Licensed under Apache-2.0.
 
 ## Why
-In Nigeria, 83% of consumers have bought directly through social media, and 57% of scam victims say the scam happened on social media (Visa Stay Secure 2026). Most social commerce runs on bank transfers, which have no buyer protection.
+In Nigeria, most social commerce happens on Instagram and TikTok and is paid by bank transfer, which has no buyer protection. A buyer has no way to see whether others got what they paid for, and a seller with bad reviews can simply change their handle and start again.
 
 ## What it does
-A website that works on a laptop or in a phone browser, with no install.
-
-**For buyers ("I'm buying")**
-1. **Check a chat.** Paste the chat (or add screenshots). The buyer's own name, phone, email, account number and address are hidden **on the device** first. The cloud model then finds red flags (pressure to pay first, someone else's account, surprise "clearing" fees, and more) in English, Pidgin, Yoruba, Igbo or Hausa, quoting the line that triggered each one.
-2. **Who owns this account?** Account-name lookup through Paystack, plus what other buyers saw and reported for that account.
-3. **What does the internet say?** Gemini with Google Search grounding looks for public posts about the seller and today's usual price for the item, with sources.
-4. **How did it go?** Buyers report the outcome after paying. Reviews from buyers who checked here *before* paying count 3×.
-
-**For vendors ("I'm selling")**
-- **Proof-of-payment check.** Upload a transfer screenshot to look for signs of editing (mixed fonts, missing reference, impossible dates, "pending"). The expected amount and the last 4 digits of the vendor's account are compared on the device and never sent. It never says a payment is real: the result always ends with "check your bank app".
-
-## What's new
-1. **Seller fingerprint.** History follows the bank account and phone number, not the changeable Instagram handle. Both are stored only as HMAC fingerprints. The app also notices when one phone number has been used with several accounts.
-2. **Reviews weighted by proof.** "Checked before buying" reviews count most.
-3. **Proof-of-payment check** for vendors.
+1. **Search a seller.** Paste an @handle or profile link.
+2. **Seller agent finds the name history.** A Gemini agent with Google Search grounding looks for the seller's earlier handles and business names, plus what buyers say about them online. The app then pulls reviews filed under **every** one of those names, so a new handle can't hide old reviews.
+3. **Read reviews with proof.** Each review shows its receipts, chats or photos of what arrived. Nothing is public until a moderator approves it.
+4. **No reviews yet? Write the first one.** No sign-up needed. Choose a rating and an outcome, write what happened, and add 1–4 proof screenshots. You can **cover your details** (drag boxes over phone or account numbers) before upload. That redaction happens in the browser.
+5. **Moderators approve.** `/#/admin` (Google sign-in, allow-listed emails). An AI pre-check reads every proof against the review and flags signs of editing, mismatches or personal details. The moderator approves or rejects. Earlier names that reviewers mention are added to the seller's name history when the review is approved.
 
 ## How Firebase AI Logic is used (hybrid)
-Every result shows where it ran ("Ran on your device" or "Ran in the cloud"), using the SDK's real `inferenceSource`, plus the reason it went there.
+All AI calls go through the Firebase AI Logic web SDK (`firebase/ai`), with App Check. See `web/src/ai.ts`.
 
-| Task | Where | Why |
+| Job | Inference mode | Why there |
 |---|---|---|
-| Hide the buyer's personal details | **On device**: regex for phones/emails/NUBANs, plus Gemini Nano for names and addresses | The raw chat never leaves the device |
-| Pull the seller's account and phone numbers | **On device** (regex) | Deterministic; better than either model (Nano found 2 of 8 numbers) |
-| Choose the route | **On device** (keyword check) | Nano's own language guess was wrong 5 of 8 times |
-| Red flags in a chat | **Cloud** `gemini-3.5-flash-lite` (structured JSON) | Nano false-alarmed on 3 of 3 clean chats; cloud on 0 of 3 |
-| Proof-of-payment check | **Cloud** (multimodal, structured JSON) | Accuracy |
-| Offline / cloud unreachable | **On device** fallback (`ONLY_ON_DEVICE`), labeled "quick check, less accurate", with the most damaging flag (`third_party_account`) suppressed | Works in airplane mode |
-| Verify seller | **Cloud** `gemini-3.8-flash` + Google Search grounding | Needs the live web |
+| Review text check: name-calling, personal info, vague; suggests calmer wording | `PREFER_ON_DEVICE` | The draft stays on the buyer's device and is checked while they type. Works offline. |
+| Proof triage: labels each screenshot ("Payment receipt · ₦45,000") and warns if it shows personal details | `PREFER_ON_DEVICE` (image input) | Instant and private, before anything is uploaded |
+| "What buyers say" summary of approved reviews | `PREFER_ON_DEVICE` | Free and fast on Chrome; phones fall back to the cloud |
+| **Seller agent**: name history + web mentions | `ONLY_IN_CLOUD` + Google Search grounding | Needs live web search, which Gemini Nano doesn't have |
+| Moderator pre-check of proofs | `ONLY_IN_CLOUD` | Several images and careful reading need the larger model |
 
-One JSON Schema per task (`shared/schemas/`) is used both as `responseJsonSchema` (cloud) and as Nano's `responseConstraint`. Measurements behind these choices: `docs/m0-findings.md`.
+Every AI result shows a chip saying where it ran ("On your device" / "In the cloud"), taken from the SDK's `inferenceSource`. Desktop Chrome with Gemini Nano runs the on-device jobs locally; phones and other browsers get the same features from the cloud. One schema (`shared/schemas/*.json`) drives both the cloud `responseJsonSchema` and Nano's `responseConstraint`.
 
-Also used: **App Check** (reCAPTCHA Enterprise, enforced on AI Logic and Functions), **Anonymous Auth**, **Cloud Functions** (Paystack lookup, fingerprints, reviews), **Firestore** (no client access; hashed data only), **Hosting** (with a service worker for offline use).
+Other Firebase products: **Firestore** (sellers, reviews, moderator list), **Cloud Storage** (proof images), **Authentication** (invisible anonymous sessions for reviewers, Google sign-in for moderators), **App Check**, **Hosting**.
 
-## Hard rules (enforced in prompts and in `web/src/privacy.ts`)
-- Never say "this payment is real". Never call anyone a scammer.
-- A business name that differs from the account name is not a flag on its own.
-- Account and phone numbers are stored only hashed. Chats are never stored.
+## Hard rules
+- The app never calls anyone a scammer and never says a seller is safe. Prompts enforce this, and the review check steers reviewers to describe what happened.
+- Phone numbers, account numbers and emails are removed from review text on the device before it's sent (`web/src/handles.ts`).
+- Reviewers stay anonymous. Proofs are unlisted until approved, and rejected proofs are deleted.
+- Only moderators can approve reviews or change a seller's rating and confirmed names (`firestore.rules`).
 
 ## Repo layout
-| Path | What |
-|---|---|
-| `web/` | The website (TypeScript + Vite, no framework) |
-| `functions/` | Cloud Functions: Paystack lookup, fingerprints, reviews |
-| `shared/` | App name, logo, model names, prompts, JSON Schemas, red-flag and receipt-sign lists |
-| `demo-data/` | Fictional, DEMO-labeled test chats |
-| `docs/` | Setup notes and M0 findings |
-| `extension/` | M0 probe: proved hybrid inference in Chrome and measured Nano vs cloud |
+```
+web/          the website (Vite + TypeScript, no framework)
+  src/ai.ts       all Firebase AI Logic calls (hybrid routing)
+  src/data.ts     Firestore + Storage
+  src/main.ts     pages: search, seller, write a review, moderation
+  src/redact.ts   on-device "cover details" tool
+shared/       prompts, JSON schemas, model names, app name, logo
+firestore.rules, storage.rules, firestore.indexes.json, firebase.json
+extension/    M0 probe that proved hybrid inference in a Chrome side panel (not part of the submission)
+docs/         setup notes, M0 findings, demo script
+```
 
 ## Run it
 ```bash
@@ -64,9 +56,12 @@ cp web/src/firebase.config.example.ts web/src/firebase.config.local.ts   # fill 
 pnpm dev            # http://localhost:5173
 ```
 The browser console prints an App Check debug token on first load. Register it in Firebase → App Check → Manage debug tokens.
-Deploying: see `docs/firebase-setup.md`, then `pnpm release`.
 
-On-device AI needs desktop Chrome with Gemini Nano. Use the **Set up offline check** button in the header. Everywhere else the app uses the cloud.
+Firebase console, once:
+1. Authentication → Sign-in method: enable **Anonymous** and **Google**.
+2. Storage: create the default bucket.
+3. Firestore: add a document in collection `admins` whose **ID is your Google email** (no fields needed). That account can moderate at `/#/admin`.
 
-## Demo data
-All demo chats, names, account numbers and receipts are fictional and labeled DEMO. Paystack runs in test mode, so the only account that resolves to a name is the test account (`0000000000`, Paystack Test Bank). Its name is shown with a DEMO label.
+Deploy: `npx firebase-tools login`, then `pnpm release` (hosting, Firestore rules and indexes, Storage rules).
+
+On-device AI needs desktop Chrome with Gemini Nano. Use **Set up on-device AI** in the header. Everywhere else the app uses the cloud.

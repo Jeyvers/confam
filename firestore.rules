@@ -1,10 +1,44 @@
 rules_version = '2';
-// All reads and writes go through Cloud Functions (functions/src/index.ts), which
-// store only hashed identifiers. Clients get no direct access.
+// Anyone can read sellers and APPROVED reviews. Reviewers post through an invisible anonymous
+// session; reviews start as "pending". Only moderators (an email listed in /admins) can approve.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+
+    // Moderator list. Add a doc whose ID is the moderator's Google email (Firebase console).
+    match /admins/{email} {
+      allow get: if signedIn() && request.auth.token.email == email;
+    }
+
+    match /sellers/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.approvedCount == 0 && request.resource.data.ratingSum == 0
+        && request.resource.data.handle is string && request.resource.data.handle.size() <= 40
+        && request.resource.data.handles.size() == 1;
+      // Anyone may refresh the cached agent result (earlier names it found, labelled as AI).
+      // Counters and confirmed names change only through a moderator.
+      allow update: if isAdmin()
+        || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agent', 'aka', 'history', 'updatedAt'])
+            && request.resource.data.aka.size() <= 20);
+      allow delete: if isAdmin();
+    }
+
+    match /reviews/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin()
+        || (signedIn() && resource.data.authorUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() >= 20 && request.resource.data.text.size() <= 2000
+        && request.resource.data.proofs is list && request.resource.data.proofs.size() >= 1 && request.resource.data.proofs.size() <= 4
+        && exists(/databases/$(database)/documents/sellers/$(request.resource.data.sellerId));
+      allow update, delete: if isAdmin();
     }
   }
 }

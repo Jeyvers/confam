@@ -1,0 +1,12 @@
+{
+  "$comment": "On-device-first description of one proof screenshot, shown to the reviewer as they upload.",
+  "type": "object",
+  "required": ["kind", "caption", "handle", "amount", "hasPersonalInfo"],
+  "properties": {
+    "kind": { "type": "string", "enum": ["payment_receipt", "chat", "item_photo", "delivery", "order_or_invoice", "other"] },
+    "caption": { "type": "string" },
+    "handle": { "type": ["string", "null"] },
+    "amount": { "type": ["number", "null"] },
+    "hasPersonalInfo": { "type": "boolean" }
+  }
+}

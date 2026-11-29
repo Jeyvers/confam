@@ -1,0 +1,6 @@
+{
+  "$comment": "On-device-first summary of a seller's approved reviews.",
+  "type": "object",
+  "required": ["summary"],
+  "properties": { "summary": { "type": "string" } }
+}

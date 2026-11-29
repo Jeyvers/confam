@@ -20,8 +20,8 @@
     "androidMaxOutputTokensSoft": 256
   },
   "cloudModels": {
-    "extract": "gemini-3.5-flash-lite",
-    "verifySeller": "gemini-3.8-flash",
+    "fast": "gemini-3.5-flash-lite",
+    "agent": "gemini-3.8-flash",
     "$note": "Both support Google Search grounding per firebase.google.com/docs/ai-logic/models (checked 2026-11-14). Avoid gemini-3.6-flash (shutdown 2026-11-19)."
   }
 }

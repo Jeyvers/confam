@@ -1,0 +1,19 @@
+{
+  "$comment": "On-device-first check of a review's text before it is submitted.",
+  "type": "object",
+  "required": ["issues", "suggestion"],
+  "properties": {
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "quote"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["name_calling", "personal_info", "too_vague", "insults"] },
+          "quote": { "type": "string" }
+        }
+      }
+    },
+    "suggestion": { "type": "string" }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$comment": "Cloud pre-check of a pending review's proofs, shown to the moderator on the admin page.",
+  "type": "object",
+  "required": ["images", "overall", "reason"],
+  "properties": {
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["supports", "showsSeller", "signs", "personalInfo"],
+        "properties": {
+          "supports": { "type": "string", "enum": ["yes", "partly", "no", "unclear"] },
+          "showsSeller": { "type": "string", "enum": ["yes", "no", "unclear"] },
+          "signs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "detail"],
+              "properties": {
+                "id": { "type": "string", "enum": ["edited_text", "missing_reference", "odd_amount_format", "odd_date_time", "layout_mismatch", "pending_status", "cropped"] },
+                "detail": { "type": "string" }
+              }
+            }
+          },
+          "personalInfo": { "type": "boolean" }
+        }
+      }
+    },
+    "overall": { "type": "string", "enum": ["approve", "look_closer", "reject"] },
+    "reason": { "type": "string" }
+  }
+}
