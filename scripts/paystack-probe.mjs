@@ -1,8 +1,8 @@
 // M0 check: what does Paystack's Resolve Account Number do with a TEST secret key?
-// Usage: PAYSTACK_SECRET_KEY=sk_test_xxx node scripts/paystack-probe.mjs <account_number> <bank_code>
+// Usage: pnpm paystack:probe <account_number> <bank_code>   (key read from functions/.secret.local)
 // Use your OWN account number for the real-account test. Output is not saved anywhere.
 const key = process.env.PAYSTACK_SECRET_KEY;
-if (!key?.startsWith("sk_test_")) throw new Error("Set PAYSTACK_SECRET_KEY to a sk_test_ key");
+if (!key?.startsWith("sk_test_")) throw new Error("Put your sk_test_ key in functions/.secret.local as PAYSTACK_SECRET_KEY=...");
 const [acct, bank] = process.argv.slice(2);
 const h = { Authorization: `Bearer ${key}` };
 

@@ -17,7 +17,8 @@
         "phone",
         "handle",
         "businessName",
-        "amount"
+        "amount",
+        "item"
       ],
       "properties": {
         "accountNumber": {
@@ -59,6 +60,12 @@
         "amount": {
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "item": {
+          "type": [
+            "string",
             "null"
           ]
         }

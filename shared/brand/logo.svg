@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo">
+  <!-- Mark only (no wordmark): the app name is a placeholder and lives in shared/app.config.json. -->
+  <!-- A receipt slip with a check mark: "check before you pay". -->
+  <path d="M14 6h36v50l-6-4-6 4-6-4-6 4-6-4-6 4z" fill="#3D35E6"/>
+  <path d="M22 30l7 7 14-15" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -24,7 +24,11 @@ const log = (...a: unknown[]) => {
 
 // App Check: debug provider. The token is printed in the console; register it in
 // Firebase console → App Check → Apps → Manage debug tokens.
-(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+// We generate the debug token ourselves (kept in this extension's localStorage) so it
+// can be copied from the panel instead of hunting for it in DevTools.
+let debugToken = localStorage.getItem("appCheckDebugToken");
+if (!debugToken) { debugToken = crypto.randomUUID(); localStorage.setItem("appCheckDebugToken", debugToken); }
+(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
 const app = initializeApp(firebaseConfig);
 initializeAppCheck(app, {
   provider: new CustomProvider({ getToken: () => Promise.reject(new Error("debug-only in M0")) }),
@@ -43,6 +47,12 @@ function model(mode: Mode): GenerativeModel {
       generationConfig: { responseMimeType: "application/json", responseJsonSchema },
     },
     onDeviceParams: {
+      // Chrome warns without this. Nano only attests de/en/es/fr/ja; Pidgin/Yoruba-mix
+      // chats are declared as "en" input, and our JSON output is English.
+      createOptions: {
+        expectedInputs: [{ type: "text", languages: ["en"] }],
+        expectedOutputs: [{ type: "text", languages: ["en"] }],
+      },
       promptOptions: { responseConstraint: responseJsonSchema },
     },
   });
@@ -78,8 +88,10 @@ document.getElementById("one")!.onclick = async () => {
   catch (e) { log("on-device call error:", String(e)); }
 };
 
+const summary: string[] = [];
+
 async function evaluate(mode: Mode, label: string) {
-  log(`\n== ${label} eval ==`);
+  log(`\n== ${label} eval: ${evalSet.chats.length} chats, wait for TOTAL ==`);
   const rows: string[] = [];
   let tp = 0, fp = 0, fn = 0;
   for (const c of evalSet.chats) {
@@ -90,14 +102,19 @@ async function evaluate(mode: Mode, label: string) {
       const hit = [...got].filter((x) => exp.has(x)).length;
       tp += hit; fp += got.size - hit; fn += exp.size - hit;
       const acct = r.json.seller?.accountNumber ?? "—";
+      log(`${c.id}: ${r.source}, ${r.ms}ms, flags [${[...got].join(",")}]`);
+      summary.push(`${label} | ${c.id} | ${r.source} | ${r.ms}ms | lang ${r.json.language}/${c.language} | conf ${r.json.confidence} | acct ${acct} | got [${[...got].join(",")}] | exp [${c.expectedFlags.join(",")}]`);
       rows.push(`<tr><td>${c.id}</td><td>${r.source}</td><td>${r.ms}ms</td><td>${r.json.language}/${c.language}</td>
         <td>${r.json.confidence}</td><td>${acct}</td><td>${[...got].join(", ") || "none"}</td>
         <td>${c.expectedFlags.join(", ") || "none"}</td></tr>`);
     } catch (e) {
       rows.push(`<tr><td>${c.id}</td><td colspan="7" class="bad">${String(e)}</td></tr>`);
+      summary.push(`${label} | ${c.id} | ERROR ${String(e)}`);
+      log(`${c.id}: ERROR ${String(e)}`);
     }
   }
   const p = tp / Math.max(tp + fp, 1), r = tp / Math.max(tp + fn, 1);
+  summary.push(`${label} TOTAL: precision ${p.toFixed(2)}, recall ${r.toFixed(2)} (tp ${tp}, fp ${fp}, fn ${fn})`);
   log(`${label}: precision ${p.toFixed(2)}, recall ${r.toFixed(2)} (tp ${tp}, fp ${fp}, fn ${fn})`);
   document.getElementById("table")!.innerHTML += `<h3>${label}</h3><table><tr><th>chat</th><th>ran</th><th>time</th>
     <th>lang got/exp</th><th>conf</th><th>acct</th><th>flags got</th><th>flags expected</th></tr>${rows.join("")}</table>`;
@@ -105,3 +122,13 @@ async function evaluate(mode: Mode, label: string) {
 
 document.getElementById("eval-device")!.onclick = () => evaluate(InferenceMode.ONLY_ON_DEVICE, "On-device (Nano)");
 document.getElementById("eval-cloud")!.onclick = () => evaluate(InferenceMode.ONLY_IN_CLOUD, `Cloud (${models.cloudModels.extract})`);
+
+document.getElementById("copy")!.onclick = async () => {
+  await navigator.clipboard.writeText(summary.join("\n") || "No eval results yet. Click 4 and 5 first.");
+  log("Copied results to clipboard.");
+};
+
+document.getElementById("copy-token")!.onclick = async () => {
+  await navigator.clipboard.writeText(debugToken!);
+  log("App Check debug token copied. Paste it in Firebase → App Check → Manage debug tokens.");
+};

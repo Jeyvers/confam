@@ -1,0 +1,14 @@
+{
+  "$comment": "Warning signs on a proof-of-payment screenshot. Keep ids in sync with shared/schemas/proof.json.",
+  "signs": [
+    { "id": "edited_text", "label": "Text looks edited (mixed fonts, uneven alignment, blurry patches around numbers)" },
+    { "id": "missing_reference", "label": "No transaction reference or session ID" },
+    { "id": "odd_amount_format", "label": "Amount is formatted oddly (wrong commas, mixed currency signs, misaligned digits)" },
+    { "id": "odd_date_time", "label": "Date or time is missing, in the future, or doesn't fit" },
+    { "id": "layout_mismatch", "label": "Layout or logo doesn't look like the bank app it claims to be from" },
+    { "id": "pending_status", "label": "Shows pending, processing or scheduled, not completed" },
+    { "id": "cropped", "label": "Key details are cropped out" },
+    { "id": "recipient_mismatch", "label": "Recipient name or account doesn't match the vendor's" },
+    { "id": "amount_mismatch", "label": "Amount doesn't match what the vendor expects" }
+  ]
+}

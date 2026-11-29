@@ -1,0 +1,9 @@
+{
+  "$comment": "On-device (Nano) output for finding buyer personal details to mask before a chat goes to the cloud.",
+  "type": "object",
+  "required": ["names", "addresses"],
+  "properties": {
+    "names": { "type": "array", "items": { "type": "string" } },
+    "addresses": { "type": "array", "items": { "type": "string" } }
+  }
+}

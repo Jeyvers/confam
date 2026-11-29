@@ -1,0 +1,103 @@
+{
+  "$comment": "Structured output for the proof-of-payment check (cloud responseJsonSchema and on-device responseConstraint). recipient_mismatch and amount_mismatch are computed locally, not by the model.",
+  "type": "object",
+  "required": [
+    "readable",
+    "details",
+    "signs",
+    "confidence"
+  ],
+  "properties": {
+    "readable": {
+      "type": "boolean"
+    },
+    "details": {
+      "type": "object",
+      "required": [
+        "amount",
+        "senderName",
+        "recipientName",
+        "recipientAccount",
+        "bank",
+        "reference",
+        "dateTime"
+      ],
+      "properties": {
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "senderName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recipientName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recipientAccount": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bank": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dateTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "edited_text",
+              "missing_reference",
+              "odd_amount_format",
+              "odd_date_time",
+              "layout_mismatch",
+              "pending_status",
+              "cropped"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}
