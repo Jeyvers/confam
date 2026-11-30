@@ -219,9 +219,9 @@ const signList = proofSigns.signs
   .map((s) => `- ${s.id}: ${s.label}`).join("\n");
 
 export async function screenReview(r: {
-  handle: string; platform: string; rating: number; outcome: string; item: string; amount: number | null; text: string; proofUrls: string[];
+  handle: string; platform: string; rating: number; outcome: string; item: string; amount: number | null; text: string; images: Blob[];
 }): Promise<Screen> {
-  const imgs = await Promise.all(r.proofUrls.map(async (u) => toPart(await (await fetch(u)).blob())));
+  const imgs = await Promise.all(r.images.map(toPart));
   const prompt = screenPrompt
     .replace("{{HANDLE}}", r.handle).replace("{{PLATFORM}}", r.platform)
     .replace("{{RATING}}", String(r.rating)).replace("{{OUTCOME}}", r.outcome)

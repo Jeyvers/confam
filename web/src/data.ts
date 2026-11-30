@@ -4,8 +4,8 @@ import {
   collection, doc, getDoc, getDocs, query, where, orderBy, limit, setDoc, updateDoc, writeBatch,
   serverTimestamp, increment, arrayUnion, Timestamp,
 } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
-import { db, storage, ensureSession, auth } from "./firebase";
+import { deleteDoc } from "firebase/firestore";
+import { db, ensureSession, auth } from "./firebase";
 import { key, type Platform } from "./handles";
 import type { AgentResult, ProofTriage, Screen } from "./ai";
 
@@ -46,6 +46,7 @@ export type Review = {
   proofs: Proof[];
   status: "pending" | "approved" | "rejected";
   rejectReason?: string;
+  approvedBy?: "ai" | "moderator";
   screen?: Screen;
   createdAt?: Timestamp;
   textCheckedOn?: string;
@@ -120,18 +121,45 @@ export async function approvedReviews(sellerIds: string[]): Promise<Review[]> {
 
 export const newReviewId = () => doc(reviews).id;
 
-export async function uploadProof(reviewId: string, blob: Blob): Promise<{ path: string; url: string }> {
-  await ensureSession();
-  const path = `proofs/${reviewId}/${crypto.randomUUID()}.jpg`;
-  const r = ref(storage, path);
-  await uploadBytes(r, blob, { contentType: "image/jpeg" });
-  return { path, url: await getDownloadURL(r) };
+// Proof images live in Firestore (compressed JPEG data URLs, one doc each) so the app runs on the
+// free Spark plan. Doc IDs are random and can't be listed; they're only linked from approved reviews.
+const proofDocs = collection(db, "proofs");
+const blobToDataUrl = (b: Blob) => new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(b); });
+
+export async function saveProof(reviewId: string, dataUrl: string): Promise<{ path: string; url: string }> {
+  const user = await ensureSession();
+  const d = doc(proofDocs);
+  await setDoc(d, { reviewId, data: dataUrl, authorUid: user.uid, createdAt: serverTimestamp() });
+  return { path: d.id, url: "" };
+}
+export { blobToDataUrl };
+
+const srcCache = new Map<string, Promise<string>>();
+/** The image source for a proof (fetched once from Firestore). */
+export function proofSrc(p: Proof): Promise<string> {
+  if (p.url) return Promise.resolve(p.url);
+  if (!srcCache.has(p.path)) srcCache.set(p.path, getDoc(doc(proofDocs, p.path)).then((d) => (d.data()?.data as string) ?? ""));
+  return srcCache.get(p.path)!;
 }
 
-export async function submitReview(r: Omit<Review, "status" | "createdAt">) {
+/** status "approved" only when the AI pre-check said so; anything else waits for a moderator. */
+export async function submitReview(r: Omit<Review, "status" | "createdAt">, status: "pending" | "approved") {
   const user = await ensureSession();
   const { id, ...data } = r;
-  await setDoc(doc(reviews, id), { ...data, status: "pending", authorUid: user.uid, createdAt: serverTimestamp() });
+  await setDoc(doc(reviews, id), { ...data, status, ...(status === "approved" ? { approvedBy: "ai" } : {}), authorUid: user.uid, createdAt: serverTimestamp() });
+  if (status !== "approved") return;
+  const old = r.oldNames.map((n) => ({ name: n, k: key(n) })).filter((n) => n.k.length >= 3);
+  await updateDoc(doc(sellers, r.sellerId), {
+    approvedCount: increment(1),
+    ratingSum: increment(r.rating),
+    updatedAt: serverTimestamp(),
+    ...(old.length
+      ? {
+          aka: arrayUnion(...old.map((n) => n.k)),
+          history: arrayUnion(...old.map((n): HistoryEntry => ({ name: n.name, platform: r.platform, source: "reviewer" }))),
+        }
+      : {}),
+  });
 }
 
 // ---------- moderators ----------
@@ -155,7 +183,7 @@ export const saveScreen = (id: string, screen: Screen) => updateDoc(doc(reviews,
 
 export async function approve(r: Review) {
   const b = writeBatch(db);
-  b.update(doc(reviews, r.id), { status: "approved", approvedAt: serverTimestamp() });
+  b.update(doc(reviews, r.id), { status: "approved", approvedBy: "moderator", approvedAt: serverTimestamp() });
   const old = r.oldNames.map((n) => ({ name: n, k: key(n) })).filter((n) => n.k.length >= 3);
   b.update(doc(sellers, r.sellerId), {
     approvedCount: increment(1),
@@ -173,5 +201,5 @@ export async function approve(r: Review) {
 export async function reject(r: Review, reason: string) {
   await updateDoc(doc(reviews, r.id), { status: "rejected", rejectReason: reason });
   // Rejected proofs are deleted; the review text stays for the record.
-  await Promise.all(r.proofs.map((p) => deleteObject(ref(storage, p.path)).catch(() => {})));
+  await Promise.all(r.proofs.map((p) => deleteDoc(doc(proofDocs, p.path)).catch(() => {})));
 }

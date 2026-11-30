@@ -1,6 +1,9 @@
 rules_version = '2';
 // Anyone can read sellers and APPROVED reviews. Reviewers post through an invisible anonymous
-// session; reviews start as "pending". Only moderators (an email listed in /admins) can approve.
+// session. The AI proof check publishes a review straight away when the proof clearly supports it
+// (approvedBy "ai"); anything else is "pending" until a moderator (an email in /admins) decides.
+// Hackathon limitation: the AI verdict is produced in the browser, so a determined client could
+// forge it. Production would move that check into a Cloud Function.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -20,11 +23,16 @@ service cloud.firestore {
         && request.resource.data.approvedCount == 0 && request.resource.data.ratingSum == 0
         && request.resource.data.handle is string && request.resource.data.handle.size() <= 40
         && request.resource.data.handles.size() == 1;
-      // Anyone may refresh the cached agent result (earlier names it found, labelled as AI).
-      // Counters and confirmed names change only through a moderator.
+      // Anyone may refresh the cached agent result (earlier names, labelled as AI or reviewer-reported)
+      // and add exactly one review's rating. Confirmed names change only through a moderator.
       allow update: if isAdmin()
-        || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agent', 'aka', 'history', 'updatedAt'])
-            && request.resource.data.aka.size() <= 20);
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agent', 'aka', 'history', 'updatedAt', 'approvedCount', 'ratingSum'])
+            && request.resource.data.aka.size() <= 30
+            && ((request.resource.data.approvedCount == resource.data.approvedCount && request.resource.data.ratingSum == resource.data.ratingSum)
+                || (request.resource.data.approvedCount == resource.data.approvedCount + 1
+                    && request.resource.data.ratingSum >= resource.data.ratingSum + 1
+                    && request.resource.data.ratingSum <= resource.data.ratingSum + 5)));
       allow delete: if isAdmin();
     }
 
@@ -33,12 +41,24 @@ service cloud.firestore {
         || (signedIn() && resource.data.authorUid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.authorUid == request.auth.uid
-        && request.resource.data.status == 'pending'
+        && (request.resource.data.status == 'pending'
+            || (request.resource.data.status == 'approved' && request.resource.data.approvedBy == 'ai'
+                && request.resource.data.screen.overall == 'approve'))
         && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
         && request.resource.data.text is string && request.resource.data.text.size() >= 20 && request.resource.data.text.size() <= 2000
         && request.resource.data.proofs is list && request.resource.data.proofs.size() >= 1 && request.resource.data.proofs.size() <= 4
         && exists(/databases/$(database)/documents/sellers/$(request.resource.data.sellerId));
       allow update, delete: if isAdmin();
+    }
+
+    // Proof images (compressed JPEG data URLs). Unlisted: only reachable from a review that links them.
+    match /proofs/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000
+        && request.resource.data.data.matches('^data:image/jpeg;base64,.*');
+      allow delete: if isAdmin();
     }
   }
 }

@@ -11,7 +11,7 @@ In Nigeria, 83% of consumers have bought directly through social media, and 57% 
 ## What it does
 1. **Search a seller.** Paste an @handle or profile link, or upload a screenshot of their profile or chat.
 2. **Seller agent finds the name history.** A Gemini agent with Google Search grounding looks for the seller's earlier handles and business names, plus what buyers say about them online. The app then pulls reviews filed under **every** one of those names, so a new handle can't hide old reviews.
-3. **Read reviews with proof.** Each review shows its receipts, chats or photos of what arrived. Nothing is public until a moderator approves it.
+3. **Read reviews with proof.** Each review shows its receipts, chats or photos of what arrived. An AI moderator checks the proof against the review before it goes live.
 4. **No reviews yet? Write the first one.** No sign-up needed. Choose a rating and an outcome, write what happened, and add 1–4 proof screenshots. You can **cover your details** (drag boxes over phone or account numbers) before upload. That redaction happens in the browser.
 5. **Check a chat** (`/#/chat`). For buyers who are already talking to a seller: paste the chat (or screenshots) and get plain-language warning signs, like pressure to pay first, paying into someone else's account, surprise fees or "no refund". Works with English, Pidgin, Yoruba, Igbo and Hausa. If the chat names the seller's handle, it links straight to their reviews.
 6. **Moderators approve.** `/#/admin` (Google sign-in, allow-listed emails). An AI pre-check reads every proof against the review and flags signs of editing, mismatches or personal details. The moderator approves or rejects. Earlier names that reviewers mention are added to the seller's name history when the review is approved.
@@ -39,13 +39,13 @@ Other AI jobs:
 | Proof triage: labels each screenshot ("Payment receipt · ₦45,000") and warns if it shows personal details | `PREFER_ON_DEVICE` (image input) | Instant and private, before anything is uploaded |
 | "What buyers say" summary of approved reviews | `PREFER_ON_DEVICE` | Free and fast on Chrome; phones fall back to the cloud |
 | **Seller agent**: name history + web mentions | `ONLY_IN_CLOUD` + Google Search grounding | Needs live web search, which Gemini Nano doesn't have |
-| Moderator pre-check of proofs | `ONLY_IN_CLOUD` | Several images and careful reading need the larger model |
+| **AI moderator**: checks each proof against the review when it's sent; clear cases go live straight away, unclear ones go to a person | `ONLY_IN_CLOUD` | Several images and careful reading need the larger model |
 | Chat check, step 1: hide the buyer's names and addresses | `ONLY_ON_DEVICE` (+ regex for phone/account numbers) | Personal details never reach the cloud |
 | Chat check, step 2: warning signs | `ONLY_IN_CLOUD`, falls back to `ONLY_ON_DEVICE` offline | In our tests Nano false-alarmed on clean chats (`docs/m0-findings.md`), so the cloud is the default. Offline, Nano still gives a labelled "quick check" |
 
 Every AI result shows a chip saying where it ran ("On your device" / "In the cloud"), taken from the SDK's `inferenceSource`. Desktop Chrome with Gemini Nano runs the on-device jobs locally; phones and other browsers get the same features from the cloud. One schema (`shared/schemas/*.json`) drives both the cloud `responseJsonSchema` and Nano's `responseConstraint`.
 
-Other Firebase products: **Firestore** (sellers, reviews, moderator list), **Cloud Storage** (proof images), **Authentication** (invisible anonymous sessions for reviewers, Google sign-in for moderators), **App Check**, **Hosting**.
+Other Firebase products: **Firestore** (sellers, reviews, proof images, moderator list), **Authentication** (invisible anonymous sessions for reviewers, Google sign-in for moderators), **App Check**, **Hosting**.
 
 ## Hard rules
 - The app never calls anyone a scammer and never says a seller is safe. Prompts enforce this, and the review check steers reviewers to describe what happened.
@@ -61,7 +61,7 @@ web/          the website (Vite + TypeScript, no framework)
   src/main.ts     pages: search, seller, write a review, moderation
   src/redact.ts   on-device "cover details" tool
 shared/       prompts, JSON schemas, model names, app name, logo
-firestore.rules, storage.rules, firestore.indexes.json, firebase.json
+firestore.rules, firestore.indexes.json, firebase.json
 extension/    M0 probe that proved hybrid inference in a Chrome side panel (not part of the submission)
 docs/         setup notes, M0 findings, demo script
 ```
@@ -76,9 +76,8 @@ The browser console prints an App Check debug token on first load. Register it i
 
 Firebase console, once:
 1. Authentication → Sign-in method: enable **Anonymous** and **Google**.
-2. Storage: create the default bucket.
-3. Firestore: add a document in collection `admins` whose **ID is your Google email** (no fields needed). That account can moderate at `/#/admin`.
+2. Firestore: add a document in collection `admins` whose **ID is your Google email** (any field, e.g. `role: admin`). That account can moderate at `/#/admin`.
 
-Deploy: `npx firebase-tools login`, then `pnpm release` (hosting, Firestore rules and indexes, Storage rules).
+Deploy: `npx firebase-tools login`, then `pnpm release` (hosting, Firestore rules and indexes). Runs on the free Spark plan..
 
 On-device AI needs desktop Chrome with Gemini Nano. Use **Set up on-device AI** in the header. Everywhere else the app uses the cloud.

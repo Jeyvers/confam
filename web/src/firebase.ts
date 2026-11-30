@@ -2,7 +2,6 @@ import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "firebase/app-check";
 import { getAuth, signInAnonymously, signInWithPopup, signOut, GoogleAuthProvider, onAuthStateChanged, type User } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
 import { getAI, GoogleAIBackend } from "firebase/ai";
 import { firebaseConfig, appCheckSiteKey, appCheckDebugToken } from "./firebase.config.local";
 
@@ -30,7 +29,6 @@ initializeAppCheck(app, {
 
 export const ai = getAI(app, { backend: new GoogleAIBackend() });
 export const db = getFirestore(app);
-export const storage = getStorage(app);
 export const auth = getAuth(app);
 
 /** Reviewers don't log in: an invisible anonymous session lets the security rules tie a review to its author. */

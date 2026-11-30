@@ -6,7 +6,7 @@ import {
   ISSUE_LABEL, KIND_LABEL, SIGN_LABEL, type AgentResult, type ProofTriage, type TextCheck, type Ran,
 } from "./ai";
 import {
-  findSellers, recentSellers, createSeller, saveAgent, approvedReviews, newReviewId, uploadProof, submitReview,
+  findSellers, recentSellers, createSeller, saveAgent, approvedReviews, newReviewId, saveProof, blobToDataUrl, proofSrc, submitReview,
   isAdmin, pendingReviews, saveScreen, approve, reject, OUTCOMES, type Seller, type Review, type Outcome, type Proof,
 } from "./data";
 import { parseHandle, key, profileUrl, sellerId, scrubNumbers, PLATFORMS, type Platform } from "./handles";
@@ -108,7 +108,7 @@ $("#app").append(
   h("div", { class: "offline", id: "offline", hidden: true }, "You're offline. You can still draft a review, and Chrome's on-device AI can check it. Searching and posting need internet."),
   view,
   h("footer", { class: "foot" },
-    h("p", {}, `Reviews on ${appConfig.appName} are written by buyers and checked by a moderator before they appear. They describe one person's experience. ${appConfig.appName} can't promise that any seller is safe.`),
+    h("p", {}, `Reviews on ${appConfig.appName} are written by buyers. AI checks every proof before a review appears, and a person looks at anything unclear. They describe one person's experience. ${appConfig.appName} can't promise that any seller is safe.`),
     h("p", {}, "Phone and account numbers are removed from reviews. Reviewers stay anonymous."),
   ),
 );
@@ -480,14 +480,18 @@ function reviewCard(r: Review, under: string | null) {
     (r.item || r.amount) && h("p", { class: "item" }, [r.item, r.amount ? naira(r.amount) : ""].filter(Boolean).join(" · ")),
     h("p", { class: "text" }, r.text),
     h("div", { class: "proofs" }, ...r.proofs.map(proofThumb)),
-    h("p", { class: "verified small" }, icon("shield", 15), `${r.proofs.length} proof${r.proofs.length === 1 ? "" : "s"} checked by a moderator`),
+    h("p", { class: "verified small" }, icon("shield", 15), r.approvedBy === "ai" ? "Proof checked by AI" : "Proof checked by a moderator"),
   );
 }
 
 function proofThumb(p: Proof) {
-  return h("a", { class: "thumb", href: p.url, target: "_blank", rel: "noopener", title: p.caption ?? "Proof" },
-    h("img", { src: p.url, alt: p.caption ?? "Proof screenshot", loading: "lazy" }),
-    p.kind && h("span", {}, KIND_LABEL[p.kind]));
+  const img = h("img", { alt: p.caption ?? "Proof screenshot" });
+  const a = h("a", { class: "thumb", href: "#", title: p.caption ?? "Proof" });
+  proofSrc(p).then((src) => { img.src = src; }).catch(() => {});
+  a.onclick = async (e) => { e.preventDefault(); const w = window.open(); if (w) w.document.body.innerHTML = `<img src="${await proofSrc(p)}" style="max-width:100%">`; };
+  a.append(img);
+  if (p.kind) a.append(h("span", {}, KIND_LABEL[p.kind]));
+  return a;
 }
 
 // =================== WRITE A REVIEW ===================
@@ -629,10 +633,10 @@ function writePage(platform: Platform, handle: string) {
     field("What happened?", outcomeRow),
     h("div", { class: "two" }, field("What did you buy?", item, "optional"), field("How much did you pay? (₦)", amount, "optional")),
     field("Your review", h("div", {}, text, textCheck), "Checked by AI on your device when available, before anything is sent."),
-    field("Proof", h("div", {}, proofGrid, fileIn), "At least one: a payment receipt, your chat with the seller, or a photo of what arrived. Moderators see it before it's published."),
+    field("Proof", h("div", {}, proofGrid, fileIn), "At least one: a payment receipt, your chat with the seller, or a photo of what arrived. AI checks it against your review when you send. If anything's unclear, a person looks at it first."),
     field("Did this seller use another name before?", oldNames, "optional. Earlier handles or business names, separated by commas."),
     out,
-    h("div", { class: "submit-row" }, submit, h("p", { class: "small muted" }, "A moderator checks every review and its proof before it appears. Your name is never shown.")),
+    h("div", { class: "submit-row" }, submit, h("p", { class: "small muted" }, "Your name is never shown. Phone and account numbers are removed.")),
   );
   proofGrid.append(addBtn);
 
@@ -651,27 +655,46 @@ function writePage(platform: Platform, handle: string) {
       const agent = cachedAgent(handle, platform);
       const sid = await createSeller(platform, handle, agent ? stripRan(agent) : null);
       const id = newReviewId();
-      submit.textContent = "Uploading proof…";
-      const uploaded: Proof[] = [];
+      // Compress each proof so it fits in a Firestore document (< ~700 KB).
+      const small: Blob[] = [];
       for (const p of proofs) {
-        const u = await uploadProof(id, p.blob);
-        uploaded.push({ ...u, kind: p.triage?.kind ?? null, caption: p.triage?.caption ?? null });
+        let b = await toJpeg(p.blob, 1280);
+        if (b.size > 500_000) b = await toJpeg(p.blob, 900);
+        small.push(b);
       }
       const amt = Number(amount.value.replace(/[^\d.]/g, ""));
+      const draft = { rating, outcome: outcome!, item: item.value.trim(), amount: amt > 0 ? amt : null, text: scrubNumbers(text.value.trim()).text };
+      // The AI moderator (cloud): does the proof back up the review?
+      submit.textContent = "AI is checking your proof…";
+      let screen: Awaited<ReturnType<typeof screenReview>> | null = null;
+      try {
+        screen = await screenReview({ handle, platform: PLATFORMS[platform], ...draft, outcome: OUTCOMES[draft.outcome], images: small });
+      } catch (e) { console.warn("AI proof check failed; sending to a moderator", e); }
+      const approved = screen?.overall === "approve" && !screen.images.some((i) => i.personalInfo || i.signs.length);
+      submit.textContent = "Sending…";
+      const uploaded: Proof[] = [];
+      for (const [i, b] of small.entries()) {
+        const u = await saveProof(id, await blobToDataUrl(b));
+        uploaded.push({ ...u, kind: proofs[i].triage?.kind ?? null, caption: proofs[i].triage?.caption ?? null });
+      }
       await submitReview({
+        ...(screen ? { screen } : {}),
         id, sellerId: sid, sellerHandle: handle, platform, rating, outcome: outcome!,
         item: scrubNumbers(item.value.trim()).text, amount: amt > 0 ? amt : null,
         text: scrubNumbers(text.value.trim()).text,
         oldNames: oldNames.value.split(",").map((s) => s.trim()).filter((s) => key(s).length >= 3).slice(0, 5),
         proofs: uploaded,
         textCheckedOn: lastCheck?.source ?? "",
-      });
+      }, approved ? "approved" : "pending");
       localStorage.removeItem(draftKey);
       fill(view, h("section", { class: "narrow done card" },
-        icon("check", 36),
-        h("h1", {}, "Thanks. Your review is in."),
-        h("p", { class: "muted" }, `A moderator will check your proof and publish it on ${at(handle)}'s page, usually within a day. You've just made it safer for the next buyer.`),
-        h("a", { class: "btn primary", href: `#/s/${platform}/${handle}` }, "Back to the seller"),
+        icon(approved ? "check" : "shield", 36),
+        h("h1", {}, approved ? "Published. Thank you." : "Thanks. Your review is in."),
+        screen && h("div", { class: "row" }, h("span", { class: "small muted" }, "AI proof check"), ranChip(screen)),
+        h("p", { class: "muted" }, approved
+          ? `The AI checked your proof against your review, and it's now live on ${at(handle)}'s page. You've just made it safer for the next buyer.`
+          : `${screen ? `The AI wants a person to take a look: ${screen.reason}` : "We couldn't run the AI check right now."} A moderator will review it, usually within a day.`),
+        h("a", { class: "btn primary", href: `#/s/${platform}/${handle}` }, approved ? "See your review" : "Back to the seller"),
       ));
     } catch (err) {
       done();
@@ -772,7 +795,7 @@ async function runScreen(r: Review) {
   const slot = screenSlots.get(r.id);
   slot?.replaceChildren(h("p", { class: "small muted" }, icon("agent", 15), "AI is pre-checking the proof…"));
   try {
-    const s = await screenReview({ handle: r.sellerHandle, platform: PLATFORMS[r.platform], rating: r.rating, outcome: OUTCOMES[r.outcome], item: r.item, amount: r.amount, text: r.text, proofUrls: r.proofs.map((p) => p.url) });
+    const s = await screenReview({ handle: r.sellerHandle, platform: PLATFORMS[r.platform], rating: r.rating, outcome: OUTCOMES[r.outcome], item: r.item, amount: r.amount, text: r.text, images: await Promise.all(r.proofs.map(async (p) => (await fetch(await proofSrc(p))).blob())) });
     r.screen = s;
     saveScreen(r.id, s).catch(() => {});
     paintScreen(r);
