@@ -99,6 +99,18 @@ function parseJson(text: string): any {
   }
 }
 
+/** Busy or over quota? Retry once on the fast model, so a demand spike doesn't break the flow. */
+const retryable = (e: unknown) => /\b(429|500|503)\b|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(String((e as any)?.message ?? e));
+async function runCloud(make: (cloudModel: string) => GenerativeModel, primary: string, parts: string | (string | Part)[]) {
+  try {
+    return await run(make(primary), parts);
+  } catch (e) {
+    if (primary === models.cloudModels.fast || !retryable(e)) throw e;
+    console.warn(`${primary} unavailable, retrying on ${models.cloudModels.fast}`, e);
+    return run(make(models.cloudModels.fast), parts);
+  }
+}
+
 async function run(m: GenerativeModel, parts: string | (string | Part)[]) {
   const t0 = performance.now();
   const r = (await m.generateContent(parts as any)).response;
@@ -148,7 +160,13 @@ export async function runAgent(handle: string, platform: string): Promise<AgentR
     .replace("{{TODAY}}", new Date().toISOString().slice(0, 10))
     .replace("{{HANDLE}}", `@${handle}`)
     .replace("{{PLATFORM}}", platform);
-  const r = await run(model(InferenceMode.ONLY_IN_CLOUD, models.cloudModels.agent, strip(agentSchemaRaw), { tools: [{ googleSearch: {} }] }), prompt);
+  let r;
+  try {
+    r = await runCloud((m) => model(InferenceMode.ONLY_IN_CLOUD, m, strip(agentSchemaRaw), { tools: [{ googleSearch: {} }] }), models.cloudModels.agent, prompt);
+  } catch (e) {
+    if (retryable(e)) throw new Error("Google Search is over its quota for this project right now. Reviews and the brief still work.");
+    throw e;
+  }
   const g = r.grounding;
   const sources = (g?.groundingChunks ?? [])
     .map((c) => c.web)
@@ -227,7 +245,7 @@ export async function screenReview(r: {
     .replace("{{RATING}}", String(r.rating)).replace("{{OUTCOME}}", r.outcome)
     .replace("{{ITEM}}", r.item || "not given").replace("{{AMOUNT}}", r.amount ? `₦${r.amount.toLocaleString("en-NG")}` : "not given")
     .replace("{{TEXT}}", r.text).replace("{{SIGNS}}", signList);
-  const res = await run(model(InferenceMode.ONLY_IN_CLOUD, models.cloudModels.agent, strip(screenSchemaRaw), { image: true }), [prompt, ...imgs]);
+  const res = await runCloud((m) => model(InferenceMode.ONLY_IN_CLOUD, m, strip(screenSchemaRaw), { image: true }), models.cloudModels.agent, [prompt, ...imgs]);
   return { ...res.json, source: res.source, ms: res.ms };
 }
 
