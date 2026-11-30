@@ -262,7 +262,7 @@ export async function screenReview(r: {
   const prompt = screenPrompt
     .replace("{{HANDLE}}", r.handle).replace("{{PLATFORM}}", r.platform)
     .replace("{{RATING}}", String(r.rating)).replace("{{OUTCOME}}", r.outcome)
-    .replace("{{ITEM}}", r.item || "not given").replace("{{AMOUNT}}", r.amount ? `₦${r.amount.toLocaleString("en-NG")}` : "not given")
+    .replace("{{ITEM}}", r.item || "not given").replace("{{AMOUNT}}", r.amount ? r.amount.toLocaleString() : "not given")
     .replace("{{TEXT}}", r.text).replace("{{SIGNS}}", signList);
   const res = await runCloud((m) => model(InferenceMode.ONLY_IN_CLOUD, m, strip(screenSchemaRaw), { image: true }), models.cloudModels.fast, [prompt, ...imgs]);
   return { ...res.json, source: res.source, ms: res.ms };

@@ -1,4 +1,4 @@
-You are the last step of an agent that checks an online seller for a buyer in Nigeria. Write a short brief for the buyer using ONLY the facts below. Return JSON only, matching the schema.
+You are the last step of an agent that checks an online seller for a buyer. Write a short brief for the buyer using ONLY the facts below. Return JSON only, matching the schema.
 
 Seller: @{{HANDLE}} on {{PLATFORM}}
 Approved buyer reviews: {{COUNT}}{{AVG}}

@@ -36,7 +36,7 @@ function fill(el: Element | null | undefined, ...kids: Child[]) {
   el?.replaceChildren(...(kids.filter((c) => c != null && c !== false && c !== "" && c !== 0).map((c) => (typeof c === "number" ? String(c) : c)) as (Node | string)[]));
 }
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
-const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`;
+const naira = (n: number) => Math.round(n).toLocaleString(); // currency-neutral: buyers can be anywhere
 const day = (r: Review) => r.createdAt?.toDate().toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) ?? "";
 const at = (s: string) => `@${s}`;
 
@@ -704,7 +704,7 @@ function writePage(platform: Platform, handle: string) {
   const form = h("form", { class: "write", novalidate: true },
     field("Your rating", starRow),
     field("What happened?", outcomeRow),
-    h("div", { class: "two" }, field("What did you buy?", item, "optional"), field("How much did you pay? (₦)", amount, "optional")),
+    h("div", { class: "two" }, field("What did you buy?", item, "optional"), field("How much did you pay?", amount, "optional")),
     field("Your review", h("div", {}, text, textCheck), "Checked by AI on your device when available, before anything is sent."),
     field("Proof", h("div", {}, proofGrid, fileIn), "At least one: a payment receipt, your chat with the seller, or a photo of what arrived. AI checks it against your review when you send. If anything's unclear, a person looks at it first."),
     field("Did this seller use another name before?", oldNames, `Optional, and worth +${POINTS.oldName} points each. Earlier handles or business names, separated by commas. This helps buyers find reviews when sellers change their name.`),
@@ -935,7 +935,7 @@ function chatPage() {
     h("section", { class: "write-wrap" },
       h("p", { class: "eyebrow" }, "Before you pay"),
       h("h1", { class: "page-h1" }, "Check your chat with the seller"),
-      h("p", { class: "muted lede-sm" }, "Paste the conversation. We'll point out common warning signs, in English, Pidgin, Yoruba, Igbo or Hausa."),
+      h("p", { class: "muted lede-sm" }, "Paste the conversation, in any language. We'll point out common warning signs."),
       form, out),
   );
 }

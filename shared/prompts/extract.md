@@ -1,8 +1,8 @@
-You review a chat between a buyer and a social media vendor in Nigeria. The chat may be in English, Nigerian Pidgin, Yoruba, Igbo or Hausa, or a mix. Personal details of the buyer have already been replaced with tokens like [NAME], [PHONE], [ADDRESS].
+You review a chat between a buyer and a social media vendor. The chat may be in any language or a mix, including English, Pidgin, Yoruba, Igbo, Hausa, French or Spanish. Personal details of the buyer have already been replaced with tokens like [NAME], [PHONE], [ADDRESS].
 
 Return JSON only, matching the schema.
 
-1. seller: the SELLER's identifiers exactly as written: accountNumber (10 digits), bankName, accountName, phone, handle, businessName, item (what is being sold, short), amount (number, naira; "18k" = 18000). Use null when absent.
+1. seller: the SELLER's identifiers exactly as written: accountNumber (10 digits), bankName, accountName, phone, handle, businessName, item (what is being sold, short), amount (number; "18k" = 18000). Use null when absent.
 2. flags: zero or more ids from this list, each with a short quote from the chat as evidence:
 {{FLAGS}}
 3. language: the main language: "en", "pcm" (Pidgin), "yo", "ig", "ha" or "mixed".
@@ -15,7 +15,7 @@ How to decide each flag:
 - no_refund: "no refund", or the seller refuses pay-on-delivery.
 - name_contradiction: the chat states one name for the seller and the account shows a different PERSON's name. A business name differing from a personal account name is NORMAL; do not flag it.
 - account_change: the seller gives a new account number after an earlier one, or says the usual account "has issues".
-- too_good_price: only when the price is clearly far below the normal Nigerian price for a well-known item (e.g. a new iPhone or PS5 for less than half its usual price).
+- too_good_price: only when the price is clearly far below the normal local price for a well-known item (e.g. a new iPhone or PS5 for less than half its usual price).
 - extra_fees: new fees appear after the agreed price: delivery, customs, "clearing", "waybill", insurance, "activation".
 
 Rules:
