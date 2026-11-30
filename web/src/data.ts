@@ -148,6 +148,11 @@ export async function submitReview(r: Omit<Review, "status" | "createdAt">, stat
   const { id, ...data } = r;
   await setDoc(doc(reviews, id), { ...data, status, ...(status === "approved" ? { approvedBy: "ai" } : {}), authorUid: user.uid, createdAt: serverTimestamp() });
   if (status !== "approved") return;
+  // The review is saved. Updating the seller's totals must never turn that into an error for the buyer.
+  try { await bumpSeller(r); } catch (e) { console.warn("Couldn't update seller totals", e); }
+}
+
+async function bumpSeller(r: Omit<Review, "status" | "createdAt">) {
   const old = r.oldNames.map((n) => ({ name: n, k: key(n) })).filter((n) => n.k.length >= 3);
   await updateDoc(doc(sellers, r.sellerId), {
     approvedCount: increment(1),
@@ -160,6 +165,13 @@ export async function submitReview(r: Omit<Review, "status" | "createdAt">, stat
         }
       : {}),
   });
+}
+
+/** Everything this browser's reviewer has sent (any status), for their points page. */
+export async function myReviews(): Promise<Review[]> {
+  const user = await ensureSession();
+  const list = (await getDocs(query(reviews, where("authorUid", "==", user.uid)))).docs.map(asReview);
+  return list.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
 }
 
 // ---------- moderators ----------

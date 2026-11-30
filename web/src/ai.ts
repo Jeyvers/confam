@@ -198,7 +198,22 @@ export const ISSUE_LABEL: Record<TextIssue["kind"], string> = {
 
 export async function checkReviewText(text: string): Promise<TextCheck> {
   const r = await hybrid(strip(reviewCheckSchemaRaw), reviewCheckPrompt.replace("{{TEXT}}", text.slice(0, 2000)));
-  return { issues: (r.json.issues ?? []).filter((i: any) => i.kind in ISSUE_LABEL), suggestion: r.json.suggestion ?? "", source: r.source, ms: r.ms };
+  // The model suggests; simple rules on the device confirm. Gemini Nano over-flags (it called
+  // "terrible" an insult), and a wrong warning makes honest buyers soften true reviews.
+  const issues = (r.json.issues ?? []).filter((i: any) => i.kind in ISSUE_LABEL && confirmIssue(i, text));
+  return { issues, suggestion: issues.length ? r.json.suggestion ?? "" : "", source: r.source, ms: r.ms };
+}
+
+const LABEL_WORDS = /\b(scam(?:mer)?s?|fraud(?:ster)?s?|thie(?:f|ves)|419|yahoo ?boys?|con ?(?:man|men|artist)|criminals?|ole|barawo|onye ohi)\b/i;
+const INSULT_WORDS = /\b(idiots?|stupid|fool(?:ish)?|mumu|ode|ewu|bastards?|useless (?:man|woman|girl|boy|guy)|f+u+c+k\w*|shit\w*|bitch\w*|i(?:'ll| will) (?:find|deal with|kill|beat)|you(?:'ll| will) (?:see|regret))\b/i;
+const PERSONAL = /(?:\+?234|0)[789][01]\d(?:[\s-]?\d){7}|(?<!\d)\d{10}(?!\d)|[\w.+-]+@[\w-]+\.[\w.-]+|\b\d+[,\s]+\w+ (?:street|st|road|rd|close|crescent|avenue|ave|estate|way)\b/i;
+function confirmIssue(i: TextIssue, text: string): boolean {
+  switch (i.kind) {
+    case "name_calling": return LABEL_WORDS.test(text);
+    case "insults": return INSULT_WORDS.test(text);
+    case "personal_info": return PERSONAL.test(text);
+    case "too_vague": return text.trim().length < 80;
+  }
 }
 
 // ---------- 3. Proof triage (on-device first, per image) ----------
@@ -208,7 +223,8 @@ export type ProofTriage = {
   caption: string;
   handle: string | null;
   amount: number | null;
-  hasPersonalInfo: boolean;
+  personalInfo: string | null;
+  hasPersonalInfo: boolean; // only true when what the model quoted really looks like a number, email or address
 } & Ran;
 export const KIND_LABEL: Record<ProofTriage["kind"], string> = {
   payment_receipt: "Payment receipt",
@@ -221,7 +237,10 @@ export const KIND_LABEL: Record<ProofTriage["kind"], string> = {
 
 export async function triageProof(img: Blob): Promise<ProofTriage> {
   const r = await hybrid(strip(triageSchemaRaw), [triagePrompt, await toPart(img)], true);
-  return { ...r.json, kind: r.json.kind in KIND_LABEL ? r.json.kind : "other", source: r.source, ms: r.ms };
+  const seen: string | null = typeof r.json.personalInfo === "string" ? r.json.personalInfo : null;
+  const digits = (seen ?? "").replace(/\D/g, "").length;
+  const hasPersonalInfo = !!seen && (digits >= 7 || /@[\w-]+\./.test(seen) || /\b(street|st|road|rd|close|crescent|avenue|ave|estate|way)\b/i.test(seen));
+  return { ...r.json, personalInfo: seen, hasPersonalInfo, kind: r.json.kind in KIND_LABEL ? r.json.kind : "other", source: r.source, ms: r.ms };
 }
 
 // ---------- 4. Moderator pre-check of a pending review (cloud) ----------
@@ -245,7 +264,7 @@ export async function screenReview(r: {
     .replace("{{RATING}}", String(r.rating)).replace("{{OUTCOME}}", r.outcome)
     .replace("{{ITEM}}", r.item || "not given").replace("{{AMOUNT}}", r.amount ? `₦${r.amount.toLocaleString("en-NG")}` : "not given")
     .replace("{{TEXT}}", r.text).replace("{{SIGNS}}", signList);
-  const res = await runCloud((m) => model(InferenceMode.ONLY_IN_CLOUD, m, strip(screenSchemaRaw), { image: true }), models.cloudModels.agent, [prompt, ...imgs]);
+  const res = await runCloud((m) => model(InferenceMode.ONLY_IN_CLOUD, m, strip(screenSchemaRaw), { image: true }), models.cloudModels.fast, [prompt, ...imgs]);
   return { ...res.json, source: res.source, ms: res.ms };
 }
 

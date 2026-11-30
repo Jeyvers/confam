@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "firebase/app-check";
-import { getAuth, signInAnonymously, signInWithPopup, signOut, GoogleAuthProvider, onAuthStateChanged, type User } from "firebase/auth";
+import { getAuth, signInAnonymously, signInWithPopup, signOut, GoogleAuthProvider, onAuthStateChanged, linkWithPopup, type User } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getAI, GoogleAIBackend } from "firebase/ai";
 import { firebaseConfig, appCheckSiteKey, appCheckDebugToken } from "./firebase.config.local";
@@ -36,6 +36,19 @@ export async function ensureSession(): Promise<User> {
   await auth.authStateReady();
   return auth.currentUser ?? (await signInAnonymously(auth)).user;
 }
+
+/** Turn the invisible session into a Google account. Same user ID, so reviews and points carry over. */
+export async function saveAccount(): Promise<User> {
+  const user = await ensureSession();
+  if (!user.isAnonymous) return user;
+  try {
+    return (await linkWithPopup(user, new GoogleAuthProvider())).user;
+  } catch (e: any) {
+    if (e?.code === "auth/credential-already-in-use") throw new Error("That Google account already has points on Confam. Sign in with it from another browser to see them.");
+    throw e;
+  }
+}
+export const isSaved = () => !!auth.currentUser && !auth.currentUser.isAnonymous;
 
 /** Moderators sign in with Google. Who counts as a moderator is decided by the admins collection (see firestore.rules). */
 export const adminSignIn = () => signInWithPopup(auth, new GoogleAuthProvider());
