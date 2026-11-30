@@ -23,5 +23,7 @@
     "fast": "gemini-3.5-flash-lite",
     "agent": "gemini-3.8-flash",
     "$note": "Both support Google Search grounding per firebase.google.com/docs/ai-logic/models (checked 2026-11-14). Avoid gemini-3.6-flash (shutdown 2026-11-19)."
-  }
+  },
+  "webSearch": false,
+  "$webSearchNote": "Seller agent's Google Search step (grounding). Needs a paid Gemini tier; off in the hosted demo. Set true to turn it on."
 }

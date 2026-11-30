@@ -11,6 +11,7 @@ import {
 } from "./data";
 import { parseHandle, key, profileUrl, sellerId, scrubNumbers, PLATFORMS, type Platform } from "./handles";
 import { coverDetails } from "./redact";
+import models from "../../shared/models.json";
 import { POINTS, MAX_OLD_NAMES, DETAILED_CHARS, pointsFor, level } from "./points";
 import { maskedSummary, safe } from "./privacy";
 import { demoChats } from "./demo";
@@ -328,7 +329,7 @@ async function sellerPage(platform: Platform, handle: string) {
         h("li", {}, h("strong", {}, at(handle)), h("span", { class: "tag now" }, "Current")),
         ...items.map((i) => h("li", {}, h("strong", {}, i.name), h("span", { class: `tag ${i.cls}` }, i.tag), i.evidence && h("span", { class: "ev" }, i.evidence))),
       ),
-      items.length ? null : h("p", { class: "small muted" }, agent || webTried ? "No earlier names found." : "Looking for earlier names…"),
+      items.length ? null : h("p", { class: "small muted" }, agent || webTried ? (models.webSearch ? "No earlier names found." : "No earlier names reported yet. Know one? Add it in a review for +15 points.") : "Looking for earlier names…"),
     );
   };
 
@@ -386,6 +387,8 @@ async function sellerPage(platform: Platform, handle: string) {
     }
 
     // 3. Cloud + Google Search: earlier names and what people say online. Cached for 3 days.
+    // Off unless shared/models.json has webSearch: true (grounding needs a paid Gemini tier).
+    if (models.webSearch) {
     const s3 = step(`Searching the web for ${at(handle)}'s earlier names`);
     const p = primary();
     const saved = forceWeb ? null : (p?.agent && Date.now() - (p.agent.checkedAt?.toMillis?.() ?? 0) < AGENT_TTL ? p.agent : null) ?? cachedAgent(handle, platform);
@@ -404,6 +407,7 @@ async function sellerPage(platform: Platform, handle: string) {
         console.warn("Web search failed", e);
         s3.skip("Couldn't search the web right now");
       }
+    }
     }
     webTried = true;
     if (agent) renderFindings(findings, agent);
@@ -472,7 +476,7 @@ function unknownSeller(platform: Platform, handle: string, searched: boolean, wr
     h("p", { class: "headline" }, `We don't know anything about ${at(handle)} yet.`),
     h("ul", {},
       h("li", {}, "Nobody has reviewed this account on Confam."),
-      h("li", {}, searched ? "We found nothing about it online." : "We couldn't search the web for it right now."),
+      models.webSearch ? h("li", {}, searched ? "We found nothing about it online." : "We couldn't search the web for it right now.") : null,
       h("li", {}, `We can't confirm the account exists. Check the spelling, then open it on ${PLATFORMS[platform]} to make sure it's the seller you're talking to.`)),
     h("div", { class: "row" },
       h("a", { class: "btn ghost small", href: profileUrl(platform, handle), target: "_blank", rel: "noopener" }, `Open on ${PLATFORMS[platform]} `, icon("out", 14)),

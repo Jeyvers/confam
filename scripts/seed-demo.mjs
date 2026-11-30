@@ -13,7 +13,7 @@ import fs from "node:fs";
 
 const imgDir = process.argv[2];
 if (!imgDir) throw new Error("Pass the folder with the demo images.");
-const root = new URL("..", import.meta.url).pathname;
+const root = decodeURIComponent(new URL("..", import.meta.url).pathname);
 const cfg = fs.readFileSync(root + "web/src/firebase.config.local.ts", "utf8");
 const get = (k) => cfg.match(new RegExp(k + ':\\s*"([^"]*)"'))?.[1] ?? cfg.match(new RegExp(k + ' = "([^"]*)"'))?.[1];
 const apiKey = get("apiKey"), appId = get("appId"), project = get("projectId"), debug = get("appCheckDebugToken");
