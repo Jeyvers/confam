@@ -7,6 +7,8 @@
 // | Review summary              | PREFER_ON_DEVICE     | Free and fast on Chrome; phones fall back to the cloud.    |
 // | Seller agent (name history) | ONLY_IN_CLOUD        | Needs Google Search grounding, which Nano doesn't have.    |
 // | Moderator proof pre-check   | ONLY_IN_CLOUD        | Several images and careful reading: the bigger model.      |
+// | Chat check: mask details    | ONLY_ON_DEVICE       | Buyer's names/addresses removed before the cloud sees it.  |
+// | Chat check: red flags       | cloud, device if offline | Nano false-alarmed on clean chats in our tests (docs/m0-findings.md). |
 //
 // Every result carries `source` ("on_device" | "in_cloud") from the SDK, shown as a chip in the UI.
 import { getGenerativeModel, InferenceMode, type GenerativeModel, type GroundingMetadata, type Part } from "firebase/ai";
@@ -23,6 +25,12 @@ import reviewCheckPrompt from "../../shared/prompts/review-check.md?raw";
 import triagePrompt from "../../shared/prompts/proof-triage.md?raw";
 import screenPrompt from "../../shared/prompts/proof-screen.md?raw";
 import summaryPrompt from "../../shared/prompts/summary.md?raw";
+import redFlags from "../../shared/red-flags.json";
+import extractionSchemaRaw from "../../shared/schemas/extraction.json";
+import maskSchemaRaw from "../../shared/schemas/mask.json";
+import extractPrompt from "../../shared/prompts/extract.md?raw";
+import maskPrompt from "../../shared/prompts/mask.md?raw";
+import { maskChat, maskTerms, detectLanguage, phraseFlags, LONG_CHAT_CHARS, type Masked } from "./privacy";
 
 type Mode = (typeof InferenceMode)[keyof typeof InferenceMode];
 export type Source = "on_device" | "in_cloud";
@@ -223,6 +231,108 @@ export async function summarize(reviews: { rating: number; outcome: string; text
   const list = reviews.slice(0, 25).map((r, i) => `${i + 1}. ${r.rating}/5, ${r.outcome}: ${r.text.slice(0, 400)}`).join("\n");
   const r = await hybrid(strip(summarySchemaRaw), summaryPrompt.replace("{{REVIEWS}}", list));
   return { summary: r.json.summary ?? "", source: r.source, ms: r.ms };
+}
+
+// ---------- 6. Check a chat: warning signs before paying ----------
+
+export type Flag = { id: string; evidence: string; label: string; weight: number; local?: boolean };
+export type ChatSeller = { handle: string | null; businessName: string | null; item: string | null; amount: number | null };
+export type ChatResult = {
+  flags: Flag[];
+  seller: ChatSeller;
+  reason: string;
+  fallback: boolean;
+  masked: Masked | null; // null for screenshots (sent as they are)
+  maskedOnDevice: boolean;
+} & Ran;
+
+const flagInfo = new Map(redFlags.flags.map((f) => [f.id, f]));
+const flagList = redFlags.flags.map((f) => `- ${f.id}: ${f.label}`).join("\n");
+
+/** Ask Nano for the buyer's names and addresses so they never reach the cloud. */
+async function maskWithNano(m: Masked): Promise<boolean> {
+  if ((await nanoStatus()) !== "available" || m.text.length > 24000) return false;
+  try {
+    const r = await Promise.race([
+      run(model(InferenceMode.ONLY_ON_DEVICE, models.cloudModels.fast, strip(maskSchemaRaw)), maskPrompt.replace("{{CHAT}}", m.text)),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 9000)),
+    ]);
+    m.text = maskTerms(m.text, r.json.names ?? [], "[NAME]", (n) => (m.counts.names += n));
+    m.text = maskTerms(m.text, r.json.addresses ?? [], "[ADDRESS]", (n) => (m.counts.addresses += n));
+    return true;
+  } catch (e) {
+    console.warn("On-device masking skipped", e);
+    return false;
+  }
+}
+
+/** Cloud first for accuracy; on-device when offline or the cloud fails. */
+async function cloudThenDevice(schema: object, parts: string | (string | Part)[], image: boolean, cloudReason: string) {
+  const nano = await nanoStatus();
+  const device = () => run(model(InferenceMode.ONLY_ON_DEVICE, models.cloudModels.fast, schema, { image }), parts);
+  if (!navigator.onLine) {
+    if (nano !== "available") throw new OfflineError();
+    return { ...(await device()), reason: "You're offline, so this ran on your device.", fallback: true };
+  }
+  try {
+    return { ...(await run(model(InferenceMode.ONLY_IN_CLOUD, models.cloudModels.fast, schema, { image }), parts)), reason: cloudReason, fallback: false };
+  } catch (e) {
+    if (nano !== "available") throw e;
+    console.warn("Cloud failed, using on-device", e);
+    return { ...(await device()), reason: "The cloud couldn't be reached, so this ran on your device.", fallback: true };
+  }
+}
+
+export async function checkChat(input: { text?: string; images?: Blob[]; myName?: string }): Promise<ChatResult> {
+  let masked: Masked | null = null;
+  let maskedOnDevice = false;
+  let parts: string | (string | Part)[];
+  let reason: string;
+  const base = extractPrompt.replace("{{FLAGS}}", flagList);
+
+  if (input.text?.trim()) {
+    masked = maskChat(input.text, input.myName);
+    maskedOnDevice = await maskWithNano(masked);
+    parts = base.replace("{{CHAT}}", masked.text);
+    const lang = detectLanguage(input.text);
+    reason = lang
+      ? `${lang} detected, so this went to the cloud model, which reads it better.`
+      : input.text.length > LONG_CHAT_CHARS
+        ? "Long chat, so this went to the cloud model."
+        : "Warning signs are checked in the cloud for accuracy. Your details were hidden first.";
+  } else if (input.images?.length) {
+    parts = [base.replace("{{CHAT}}", "(The chat is in the attached screenshots, in order.)"), ...(await Promise.all(input.images.slice(0, 4).map(toPart)))];
+    reason = "Screenshots go to the cloud model as they are. Paste the chat as text to hide your details first.";
+  } else {
+    throw new Error("Paste a chat or add a screenshot first.");
+  }
+
+  const r = await cloudThenDevice(strip(extractionSchemaRaw), parts, !masked, reason);
+
+  let flags: Flag[] = (r.json.flags ?? [])
+    .filter((f: any) => flagInfo.has(f.id))
+    .map((f: any) => ({ ...flagInfo.get(f.id)!, id: f.id, evidence: f.evidence ?? "" }));
+  // Nano over-reported this one in our tests, and it's the most damaging to a seller.
+  if (r.source === "on_device") flags = flags.filter((f) => f.id !== "third_party_account");
+  // Phrase checks on the device catch the clearest signals whatever the model said.
+  if (input.text) {
+    for (const p of phraseFlags(input.text)) {
+      if (!flags.some((f) => f.id === p.id)) flags.push({ ...flagInfo.get(p.id)!, id: p.id, evidence: p.evidence, local: true });
+    }
+  }
+  if (masked && masked.sellerAccounts.length > 1 && !flags.some((f) => f.id === "account_change")) {
+    flags.push({ ...flagInfo.get("account_change")!, id: "account_change", local: true,
+      evidence: `Account numbers ending ${masked.sellerAccounts.map((a) => a.slice(-4)).join(" and ")} both appear in the chat.` });
+  }
+  flags = flags.filter((f, i) => flags.findIndex((g) => g.id === f.id) === i);
+
+  const s = r.json.seller ?? {};
+  const clean = (v: any) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return {
+    flags,
+    seller: { handle: clean(s.handle)?.replace(/^@/, "") ?? null, businessName: clean(s.businessName), item: clean(s.item), amount: typeof s.amount === "number" ? s.amount : null },
+    reason: r.reason, fallback: r.fallback, masked, maskedOnDevice, source: r.source, ms: r.ms,
+  };
 }
 
 // ---------- helpers ----------

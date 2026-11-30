@@ -13,7 +13,8 @@ In Nigeria, most social commerce happens on Instagram and TikTok and is paid by 
 2. **Seller agent finds the name history.** A Gemini agent with Google Search grounding looks for the seller's earlier handles and business names, plus what buyers say about them online. The app then pulls reviews filed under **every** one of those names, so a new handle can't hide old reviews.
 3. **Read reviews with proof.** Each review shows its receipts, chats or photos of what arrived. Nothing is public until a moderator approves it.
 4. **No reviews yet? Write the first one.** No sign-up needed. Choose a rating and an outcome, write what happened, and add 1–4 proof screenshots. You can **cover your details** (drag boxes over phone or account numbers) before upload. That redaction happens in the browser.
-5. **Moderators approve.** `/#/admin` (Google sign-in, allow-listed emails). An AI pre-check reads every proof against the review and flags signs of editing, mismatches or personal details. The moderator approves or rejects. Earlier names that reviewers mention are added to the seller's name history when the review is approved.
+5. **Check a chat** (`/#/chat`). For buyers who are already talking to a seller: paste the chat (or screenshots) and get plain-language warning signs, like pressure to pay first, paying into someone else's account, surprise fees or "no refund". Works with English, Pidgin, Yoruba, Igbo and Hausa. If the chat names the seller's handle, it links straight to their reviews.
+6. **Moderators approve.** `/#/admin` (Google sign-in, allow-listed emails). An AI pre-check reads every proof against the review and flags signs of editing, mismatches or personal details. The moderator approves or rejects. Earlier names that reviewers mention are added to the seller's name history when the review is approved.
 
 ## How Firebase AI Logic is used (hybrid)
 All AI calls go through the Firebase AI Logic web SDK (`firebase/ai`), with App Check. See `web/src/ai.ts`.
@@ -25,6 +26,8 @@ All AI calls go through the Firebase AI Logic web SDK (`firebase/ai`), with App 
 | "What buyers say" summary of approved reviews | `PREFER_ON_DEVICE` | Free and fast on Chrome; phones fall back to the cloud |
 | **Seller agent**: name history + web mentions | `ONLY_IN_CLOUD` + Google Search grounding | Needs live web search, which Gemini Nano doesn't have |
 | Moderator pre-check of proofs | `ONLY_IN_CLOUD` | Several images and careful reading need the larger model |
+| Chat check, step 1: hide the buyer's names and addresses | `ONLY_ON_DEVICE` (+ regex for phone/account numbers) | Personal details never reach the cloud |
+| Chat check, step 2: warning signs | `ONLY_IN_CLOUD`, falls back to `ONLY_ON_DEVICE` offline | In our tests Nano false-alarmed on clean chats (`docs/m0-findings.md`), so the cloud is the default. Offline, Nano still gives a labelled "quick check" |
 
 Every AI result shows a chip saying where it ran ("On your device" / "In the cloud"), taken from the SDK's `inferenceSource`. Desktop Chrome with Gemini Nano runs the on-device jobs locally; phones and other browsers get the same features from the cloud. One schema (`shared/schemas/*.json`) drives both the cloud `responseJsonSchema` and Nano's `responseConstraint`.
 

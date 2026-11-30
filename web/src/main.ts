@@ -2,7 +2,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "./styles.css";
 import appConfig from "../../shared/app.config.json";
 import {
-  runAgent, checkReviewText, triageProof, screenReview, summarize, nanoStatus, initNano, toJpeg, OfflineError,
+  runAgent, checkReviewText, checkChat, type ChatResult, triageProof, screenReview, summarize, nanoStatus, initNano, toJpeg, OfflineError,
   ISSUE_LABEL, KIND_LABEL, SIGN_LABEL, type AgentResult, type ProofTriage, type TextCheck, type Ran,
 } from "./ai";
 import {
@@ -11,6 +11,8 @@ import {
 } from "./data";
 import { parseHandle, key, profileUrl, sellerId, scrubNumbers, PLATFORMS, type Platform } from "./handles";
 import { coverDetails } from "./redact";
+import { maskedSummary, safe } from "./privacy";
+import { demoChats } from "./demo";
 import { adminSignIn, adminSignOut, onUser } from "./firebase";
 
 // ---------- tiny DOM helper (user and model text is only ever set as text, never HTML) ----------
@@ -48,6 +50,9 @@ const ICON: Record<string, string> = {
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   out: '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chat: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  clip: '<path d="M20 12l-7.5 7.5a5 5 0 0 1-7-7L13 5a3.3 3.3 0 0 1 4.7 4.7l-7.4 7.4a1.7 1.7 0 0 1-2.4-2.4L15 8"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/>',
 };
 function icon(name: string, size = 20) {
@@ -96,6 +101,7 @@ $("#app").append(
     h("a", { class: "brand", href: "#/" }, h("img", { src: "/logo.svg", alt: "", width: 30, height: 30 }), h("span", {}, appConfig.appName)),
     h("div", { class: "top-right" },
       h("span", { id: "device" }),
+      h("a", { class: "btn small ghost hide-sm", href: "#/chat" }, icon("chat", 16), "Check a chat"),
       h("a", { class: "btn small ghost", href: "#/write" }, icon("pen", 16), "Write a review"),
     ),
   ),
@@ -140,6 +146,7 @@ function route() {
   if (page === "s" && b) return sellerPage(plat(a), b);
   if (page === "write") return b ? writePage(plat(a), b) : writeStart();
   if (page === "admin") return adminPage();
+  if (page === "chat") return chatPage();
   return home();
 }
 addEventListener("hashchange", route);
@@ -183,6 +190,10 @@ async function home() {
         ["pen", "Add your own", "Bought from them? Your review warns or reassures the next buyer. No sign-up."],
       ].map(([i, t, d], n) => h("div", { class: "step" }, h("span", { class: "num" }, String(n + 1)), icon(i), h("strong", {}, t), h("span", {}, d))),
     ),
+    h("a", { class: "card chat-promo", href: "#/chat" },
+      icon("chat", 28),
+      h("div", {}, h("strong", {}, "Already chatting with a seller?"), h("span", { class: "muted" }, "Paste the chat and we'll point out warning signs, like pressure to pay first or paying into someone else's account. Your details are hidden on your device first.")),
+      icon("arrow")),
     h("section", { class: "recent" }, h("h2", {}, "Recently reviewed"), recent),
   );
   try {
@@ -222,7 +233,8 @@ async function sellerPage(platform: Platform, handle: string) {
     h("div", { class: "page-top" }, h("a", { class: "back", href: "#/" }, icon("back", 16), "New search"), searchForm("", platform)),
     h("div", { class: "seller-layout" },
       h("div", { class: "main-col" }, head, summaryBox, list),
-      h("aside", { class: "side-col" }, agentBox),
+      h("aside", { class: "side-col" }, agentBox,
+        h("a", { class: "card chat-promo sm", href: "#/chat" }, icon("chat", 22), h("div", {}, h("strong", {}, `Chatting with ${at(handle)}?`), h("span", { class: "muted small" }, "Paste the chat to check it for warning signs.")), icon("arrow", 18))),
     ),
     h("a", { class: "fab primary", href: writeHref }, icon("pen", 18), "Review this seller"),
   );
@@ -722,5 +734,81 @@ function paintScreen(r: Review) {
       im.personalInfo ? h("span", { class: "warn" }, " Personal details visible.") : null,
       ...im.signs.map((g) => h("div", { class: "warn" }, `${SIGN_LABEL.get(g.id) ?? g.id}: ${g.detail}`))))),
     h("p", { class: "small muted" }, "The AI can't confirm a payment happened. You decide."),
+  );
+}
+
+// =================== CHECK A CHAT ===================
+function chatPage() {
+  const chatBox = h("textarea", { rows: 9, "aria-label": "Your chat with the seller", placeholder: "Paste your chat with the seller here (WhatsApp: ⋮ → More → Export chat, or copy the messages)", spellcheck: "false" });
+  const nameBox = h("input", { type: "text", autocomplete: "given-name", placeholder: "Your name, as it appears in the chat (optional)" });
+  const shots = h("input", { type: "file", accept: "image/*", multiple: true, class: "visually-hidden", id: "chat-shots" });
+  const shotsLabel = h("span", { class: "small muted" });
+  const btn = h("button", { class: "primary", type: "submit" }, "Check chat");
+  const out = h("div", { class: "chat-out", "aria-live": "polite" });
+  shots.onchange = () => {
+    const n = shots.files?.length ?? 0;
+    shotsLabel.textContent = n ? `${n} screenshot${n > 1 ? "s" : ""} added` : "";
+    if (n) chatBox.value = "";
+  };
+  async function go() {
+    const text = chatBox.value;
+    const images = text.trim() ? [] : [...(shots.files ?? [])];
+    const done = busy(btn, "Checking…");
+    fill(out, h("p", { class: "muted" }, "Hiding your details on this device, then checking the chat…"));
+    try {
+      fill(out, chatResult(await checkChat({ text, images, myName: nameBox.value })));
+      out.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      fill(out, errorBox(e));
+    } finally { done(); }
+  }
+  const form = h("form", { class: "write" },
+    h("div", { class: "examples" }, h("span", { class: "small muted" }, "Try an example:"),
+      ...demoChats.map((d) => h("button", { type: "button", class: "ghost small", onclick: () => { chatBox.value = d.chat; shots.value = ""; shotsLabel.textContent = ""; go(); } }, d.label))),
+    chatBox,
+    h("div", { class: "name-row" }, icon("lock", 16), nameBox),
+    h("div", { class: "row" },
+      h("label", { class: "btn ghost small", for: "chat-shots" }, icon("clip", 16), "Or add screenshots"), shots, shotsLabel,
+      h("span", { class: "spacer" }), btn),
+    h("p", { class: "small muted" }, "Phone numbers, account numbers and your name are hidden on this device before anything is checked. Chats are never stored."),
+  );
+  form.onsubmit = (e) => { e.preventDefault(); go(); };
+  fill(view,
+    h("div", { class: "page-top" }, h("a", { class: "back", href: "#/" }, icon("back", 16), "Home")),
+    h("section", { class: "write-wrap" },
+      h("p", { class: "eyebrow" }, "Before you pay"),
+      h("h1", { class: "page-h1" }, "Check your chat with the seller"),
+      h("p", { class: "muted lede-sm" }, "Paste the conversation. We'll point out common warning signs, in English, Pidgin, Yoruba, Igbo or Hausa."),
+      form, out),
+  );
+}
+
+function chatLevel(flags: ChatResult["flags"]) {
+  const score = flags.reduce((s, f) => s + f.weight, 0);
+  if (score === 0) return { cls: "clear", status: "Looks okay so far", title: "No warning signs in this chat", sub: "That's a good start. Still check the seller's reviews before you pay." };
+  if (score <= 3) return { cls: "some", status: "Ask before you pay", title: "A few things to check before you pay", sub: "These can be innocent, but ask the seller about them first." };
+  return { cls: "many", status: "Hold off paying", title: "Several warning signs in this chat", sub: "Ask for pay on delivery, or buy from a seller you can meet." };
+}
+
+function chatResult(r: ChatResult) {
+  const lv = chatLevel(r.flags);
+  const s = r.seller;
+  const m = r.masked;
+  const hidden = m ? maskedSummary(m.counts) : "";
+  return h("article", { class: `card slip ${lv.cls}` },
+    h("span", { class: "status" }, lv.status),
+    h("h2", {}, lv.title),
+    h("p", { class: "muted" }, lv.sub),
+    h("div", { class: "row" }, ranChip(r), r.fallback && h("span", { class: "small warn" }, "quick on-device check, less accurate"), h("span", { class: "small muted" }, r.reason)),
+    r.flags.length ? h("ul", { class: "flags" }, ...r.flags.map((f) =>
+      h("li", { class: `w${f.weight}` }, h("strong", {}, f.label), f.evidence && h("q", {}, safe(f.evidence)), f.local && h("span", { class: "tag ai" }, "found on your device")))) : null,
+    m && h("details", { class: "privacy small" },
+      h("summary", {}, hidden ? `Hidden on this device before checking: ${hidden}.` : "See exactly what was checked", r.maskedOnDevice ? " Names and addresses found by the on-device model." : ""),
+      h("pre", {}, m.text)),
+    s.handle
+      ? h("a", { class: "card chat-promo sm", href: `#/s/instagram/${key(s.handle)}` }, avatar(key(s.handle)),
+          h("div", {}, h("strong", {}, `See reviews of ${at(key(s.handle))}`), h("span", { class: "muted small" }, "Read what other buyers say, and the seller's name history.")), icon("arrow", 18))
+      : h("p", { class: "small muted" }, "Know the seller's handle? ", h("a", { href: "#/" }, "Search their reviews"), " before you pay."),
+    (s.item || s.amount) && h("p", { class: "small muted" }, [s.item, s.amount ? naira(s.amount) : ""].filter(Boolean).join(" · ")),
   );
 }

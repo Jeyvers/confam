@@ -275,3 +275,34 @@ dialog.cover::backdrop { background: rgba(18,19,26,.6); }
 
 .foot { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 20px; color: var(--muted); font-size: 13px; max-width: 70ch; }
 .foot p { margin: 0 0 6px; }
+
+/* ---------- check a chat ---------- */
+@media (max-width: 640px) { .hide-sm { display: none; } }
+.chat-promo { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--ink); margin: 0 0 40px; }
+.chat-promo:hover { border-color: var(--brand); }
+.chat-promo > .ic:first-child { color: var(--brand); }
+.chat-promo > .ic:last-child { color: var(--muted); margin-left: auto; }
+.chat-promo div { display: grid; gap: 2px; }
+.chat-promo.sm { margin: 0; padding: 14px 16px; }
+.page-h1 { font-size: clamp(28px, 4.4vw, 40px); margin: 0 0 8px; }
+.lede-sm { margin: 0 0 18px; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.name-row { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--r); background: var(--bg); color: var(--muted); }
+.write .name-row input { background: transparent; padding: 11px 0; }
+.chat-out { margin-top: 18px; scroll-margin-top: 16px; }
+.slip { display: grid; gap: 10px; border-top: 6px solid var(--good); }
+.slip.some { border-top-color: var(--warn); }
+.slip.many { border-top-color: var(--bad); }
+.slip h2 { margin: 0; font-size: 26px; }
+.slip p { margin: 0; }
+.slip .status { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--good); }
+.slip.some .status { color: var(--warn); }
+.slip.many .status { color: var(--bad); }
+.flags { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 8px; }
+.flags li { background: var(--bg); border-left: 4px solid var(--warn); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
+.flags li.w3 { border-left-color: var(--bad); }
+.flags li.w1 { border-left-color: #e0b100; }
+.flags q { color: var(--muted); font-size: 14px; }
+.flags .tag { justify-self: start; }
+.privacy summary { cursor: pointer; color: var(--muted); }
+.privacy pre { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius: 8px; font-size: 13px; max-height: 240px; overflow: auto; }
