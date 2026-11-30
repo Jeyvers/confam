@@ -57,7 +57,7 @@ Other Firebase products: **Firestore** (sellers, reviews, proof images, moderato
 ```
 web/          the website (Vite + TypeScript, no framework)
   src/ai.ts       all Firebase AI Logic calls (hybrid routing)
-  src/data.ts     Firestore + Storage
+  src/data.ts     Firestore (sellers, reviews, proof images)
   src/main.ts     pages: search, seller, write a review, moderation
   src/redact.ts   on-device "cover details" tool
 shared/       prompts, JSON schemas, model names, app name, logo
