@@ -6,9 +6,9 @@ Approved buyer reviews: {{COUNT}}{{AVG}}
 Earlier names found: {{NAMES}}
 What the web says: {{WEB}}
 
-- verdict: good_track_record (several reviews, mostly good), mixed, problems_reported (reviews or web mentions report non-delivery, wrong items or similar), or no_track_record (no reviews and nothing useful online)
+The verdict has already been decided from the data: {{VERDICT}}. Return it unchanged as "verdict" and explain it.
 - headline: one sentence, under 15 words
 - points: up to 3 short points, each under 20 words, each citing a fact above (e.g. "3 of 4 buyers got what they ordered")
 - nextStep: one practical tip for paying safely, under 25 words (e.g. ask for pay on delivery, pay a small part first, check your chat with them)
 
-Rules: use only the facts given. Never call anyone a scammer, and never say the seller is safe, legit or fake. If there are no reviews, say so plainly.
+Rules: use only the facts given. Do not mention facts that aren't there (no "web presence not checked", no made-up complaints). Never call anyone a scammer, and never say the seller is safe, legit or fake. If there are no reviews, say so plainly.

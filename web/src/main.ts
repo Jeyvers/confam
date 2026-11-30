@@ -53,6 +53,9 @@ const ICON: Record<string, string> = {
   chat: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   clip: '<path d="M20 12l-7.5 7.5a5 5 0 0 1-7-7L13 5a3.3 3.3 0 0 1 4.7 4.7l-7.4 7.4a1.7 1.7 0 0 1-2.4-2.4L15 8"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/>',
 };
 function icon(name: string, size = 20) {
@@ -88,48 +91,52 @@ function busy(btn: HTMLButtonElement, label: string) {
   btn.setAttribute("aria-busy", "true");
   return () => { btn.disabled = false; fill(btn, ...prev); btn.removeAttribute("aria-busy"); };
 }
-function avatar(handle: string) {
-  const hue = [...handle].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  return h("span", { class: "avatar", style: `--h:${hue}` }, handle.replace(/[^a-z0-9]/gi, "").slice(0, 1).toUpperCase() || "?");
-}
 
-// ---------- shell ----------
+// ---------- shell: app bar on top, tab bar at the bottom ----------
 const view = h("main", { id: "view" });
 document.title = `${appConfig.appName}: ${appConfig.tagline}`;
+const tabs = [
+  ["#/", "search", "Search"],
+  ["#/chat", "chat", "Check chat"],
+  ["#/write", "pen", "Review"],
+] as const;
+const tabBar = h("nav", { class: "tabbar", "aria-label": "Main" },
+  ...tabs.map(([href, ic, label]) => h("a", { href, "data-tab": href }, icon(ic, 22), h("span", {}, label))));
 $("#app").append(
-  h("header", { class: "top" },
-    h("a", { class: "brand", href: "#/" }, h("img", { src: "/logo.svg", alt: "", width: 30, height: 30 }), h("span", {}, appConfig.appName)),
-    h("div", { class: "top-right" },
-      h("span", { id: "device" }),
-      h("a", { class: "btn small ghost hide-sm", href: "#/chat" }, icon("chat", 16), "Check a chat"),
-      h("a", { class: "btn small ghost", href: "#/write" }, icon("pen", 16), "Write a review"),
-    ),
+  h("header", { class: "appbar" },
+    h("a", { class: "brand", href: "#/" }, h("img", { src: "/logo.svg", alt: "", width: 28, height: 28 }), h("span", {}, appConfig.appName)),
+    h("span", { id: "device" }),
   ),
-  h("div", { class: "offline", id: "offline", hidden: true }, "You're offline. You can still draft a review, and Chrome's on-device AI can check it. Searching and posting need internet."),
+  h("div", { class: "offline", id: "offline", hidden: true }, "You're offline. You can still check a chat or draft a review on this device."),
   view,
   h("footer", { class: "foot" },
-    h("p", {}, `Reviews on ${appConfig.appName} are written by buyers. AI checks every proof before a review appears, and a person looks at anything unclear. They describe one person's experience. ${appConfig.appName} can't promise that any seller is safe.`),
-    h("p", {}, "Phone and account numbers are removed from reviews. Reviewers stay anonymous."),
+    h("p", {}, `Reviews are written by buyers and describe their own experience. AI checks every proof before a review appears, and a person looks at anything unclear. ${appConfig.appName} can't promise that any seller is safe.`),
   ),
+  tabBar,
 );
+function markTab() {
+  const hsh = location.hash || "#/";
+  const cur = hsh.startsWith("#/chat") ? "#/chat" : hsh.startsWith("#/write") ? "#/write" : "#/";
+  for (const a of tabBar.querySelectorAll("a")) a.classList.toggle("on", a.dataset.tab === cur);
+}
 
 async function renderDevice() {
   const el = $("#device");
   fill(el);
   const s = await nanoStatus();
-  if (s === "available") el.append(h("span", { class: "pill ok", title: "Gemini Nano is ready in this browser. Review checks run on your device." }, "On-device AI ready"));
-  else if (s === "downloading") el.append(h("span", { class: "pill" }, "Setting up on-device AI…"));
+  if (s === "available") el.append(h("span", { class: "pill ok", title: "Gemini Nano is built into this browser, so some checks run privately on your device." }, "Private AI on"));
   else if (s === "downloadable") {
-    const b = h("button", { class: "pill action", title: "Download Chrome's built-in AI so review checks run privately on your device" }, "Set up on-device AI");
+    const b = h("button", { class: "pill action", title: "Download Chrome's built-in AI so some checks run privately on your device" }, "Turn on private AI");
     b.onclick = async () => {
       b.disabled = true;
       const ok = await initNano((p) => (b.textContent = `Downloading ${Math.round(p * 100)}%`));
-      if (!ok) b.textContent = "Couldn't set up on-device AI";
+      if (!ok) b.textContent = "Couldn't turn it on";
       else renderDevice();
     };
     el.append(b);
   }
 }
+
 renderDevice();
 addEventListener("pointerdown", async () => { if ((await nanoStatus()) === "available") initNano(); }, { once: true });
 const syncOnline = () => ($("#offline").hidden = navigator.onLine);
@@ -149,13 +156,14 @@ function route() {
   if (page === "chat") return chatPage();
   return home();
 }
-addEventListener("hashchange", route);
+addEventListener("hashchange", () => { route(); markTab(); });
+markTab();
 route();
 
 // =================== HOME ===================
-function searchForm(initial = "", platform: Platform = "instagram") {
+function searchForm(initial = "", platform: Platform = "instagram", compact = false) {
   let plat = platform;
-  const input = h("input", { type: "text", value: initial, placeholder: "@handle or profile link", "aria-label": "Seller's handle or profile link", autocomplete: "off", autocapitalize: "off", spellcheck: "false", required: true });
+  const input = h("input", { type: "text", value: initial, placeholder: "Seller's @username or link", "aria-label": "Seller's username or profile link", autocomplete: "off", autocapitalize: "off", spellcheck: "false", required: true });
   const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Platform" });
   const segBtns = (Object.keys(PLATFORMS) as Platform[]).map((p) => {
     const b = h("button", { type: "button", role: "radio", "aria-checked": String(p === plat) }, PLATFORMS[p]);
@@ -164,9 +172,8 @@ function searchForm(initial = "", platform: Platform = "instagram") {
   });
   seg.append(...segBtns);
   const shotIn = h("input", { type: "file", accept: "image/*", class: "visually-hidden", id: `shot-${Math.random().toString(36).slice(2)}` });
-  const shotMsg = h("span", { class: "small muted", "aria-live": "polite" }, "or ");
-  const shotLabel = h("label", { class: "linkish", for: shotIn.id }, "upload a screenshot of their profile or chat");
-  shotMsg.append(shotLabel);
+  const shotBtn = h("label", { class: "btn ghost shot-btn", for: shotIn.id }, icon("camera", 18), "Use a screenshot instead");
+  const shotMsg = h("p", { class: "small muted shot-msg", "aria-live": "polite" });
   shotIn.onchange = async () => {
     const f = shotIn.files?.[0];
     if (!f) return;
@@ -174,14 +181,18 @@ function searchForm(initial = "", platform: Platform = "instagram") {
     try {
       const r = await readSellerShot(await toJpeg(f));
       const handle = r.handle ? key(r.handle) : "";
-      if (!handle) { fill(shotMsg, "Couldn't see a handle in that screenshot. Type it instead, or ", shotLabel); return; }
+      if (!handle) { fill(shotMsg, "We couldn't find a username in that picture. Try typing it."); return; }
       sessionStorage.setItem(`shot:${handle}`, JSON.stringify({ source: r.source, ms: r.ms }));
       location.hash = `#/s/${r.platform === "unknown" ? plat : r.platform}/${handle}`;
     } catch (e) {
-      fill(shotMsg, errorText(e), " ", shotLabel);
+      fill(shotMsg, errorText(e));
     } finally { shotIn.value = ""; }
   };
-  const form = h("form", { class: "search" }, seg, h("div", { class: "search-row" }, icon("search"), input, h("button", { class: "primary", type: "submit" }, "Check seller")), h("div", { class: "shot-row" }, shotIn, shotMsg));
+  const form = h("form", { class: `search${compact ? " compact" : ""}` },
+    compact ? null : seg,
+    h("div", { class: "search-row" }, icon("search"), input, h("button", { class: "primary", type: "submit", "aria-label": "Check seller" }, compact ? icon("arrow", 18) : "Check")),
+    compact ? null : h("div", { class: "shot-row" }, shotIn, shotBtn),
+    shotMsg);
   form.onsubmit = (e) => {
     e.preventDefault();
     const { handle, platform: p } = parseHandle(input.value);
@@ -192,43 +203,58 @@ function searchForm(initial = "", platform: Platform = "instagram") {
 }
 
 async function home() {
-  const recent = h("div", { class: "grid" });
-  fill(view, 
+  const recent = h("div", { class: "hscroll" });
+  fill(view,
     h("section", { class: "hero" },
-      h("p", { class: "eyebrow" }, "For buyers on Instagram and TikTok"),
-      h("h1", {}, "Check the seller ", h("span", { class: "hl" }, "before"), " you send money."),
-      h("p", { class: "lede" }, "Search a vendor's handle. Read reviews from real buyers, each one backed by a receipt or chat our moderators have checked. Our AI agent also tracks the names a seller used before, so a new handle can't hide old reviews."),
+      h("h1", {}, "Who are you buying from?"),
+      h("p", { class: "lede" }, "Check an Instagram or TikTok seller before you send money. See what other buyers say, with proof."),
       searchForm(),
     ),
-    h("section", { class: "steps" },
-      ...[
-        ["search", "Search a handle", "Paste an @handle or link, or upload a screenshot. AI on your device reads it."],
-        ["agent", "The agent investigates", "It checks our reviews, searches the web for the seller's earlier names, then writes you a brief."],
-        ["proof", "Read reviews with proof", "Every review shows its receipts and chats. A moderator approves each one first."],
-        ["pen", "Add your own", "Bought from them? Your review warns or reassures the next buyer. No sign-up."],
-      ].map(([i, t, d], n) => h("div", { class: "step" }, h("span", { class: "num" }, String(n + 1)), icon(i), h("strong", {}, t), h("span", {}, d))),
-    ),
-    h("a", { class: "card chat-promo", href: "#/chat" },
-      icon("chat", 28),
-      h("div", {}, h("strong", {}, "Already chatting with a seller?"), h("span", { class: "muted" }, "Paste the chat and we'll point out warning signs, like pressure to pay first or paying into someone else's account. Your details are hidden on your device first.")),
-      icon("arrow")),
-    h("section", { class: "recent" }, h("h2", {}, "Recently reviewed"), recent),
+    h("section", { class: "block" },
+      h("h2", { class: "block-title" }, "Recently checked sellers"),
+      recent),
+    h("a", { class: "card promo", href: "#/chat" },
+      h("span", { class: "promo-ic" }, icon("chat", 24)),
+      h("div", {}, h("strong", {}, "Already chatting with a seller?"), h("span", {}, "Paste the chat. We'll tell you if anything looks off.")),
+      icon("arrow", 18)),
+    h("a", { class: "card promo", href: "#/write" },
+      h("span", { class: "promo-ic" }, icon("pen", 24)),
+      h("div", {}, h("strong", {}, "Bought from someone?"), h("span", {}, "Leave a review with your receipt. It helps the next buyer.")),
+      icon("arrow", 18)),
+    h("section", { class: "block how" },
+      h("h2", { class: "block-title" }, "How it works"),
+      h("ol", {},
+        h("li", {}, h("strong", {}, "Type the seller's username"), " or upload a screenshot of their page."),
+        h("li", {}, h("strong", {}, "We look everywhere"), ": reviews on Confam, and Google for any old names they used."),
+        h("li", {}, h("strong", {}, "You get a simple answer"), " and tips before you pay."))),
   );
   try {
     const list = await recentSellers();
-    if (!list.length) recent.replaceWith(h("p", { class: "muted" }, "No reviews yet. Search a seller you've bought from and write the first one."));
+    if (!list.length) recent.replaceWith(h("p", { class: "muted small" }, "No reviews yet. Search a seller you've bought from and write the first one."));
     else recent.append(...list.map(sellerCard));
   } catch (e) {
     recent.replaceWith(errorBox(e));
   }
 }
 
+/** The seller's real profile picture when we can get it, their initial otherwise. */
+function dp(platform: Platform, handle: string, size = 48) {
+  const hue = [...handle].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  const box = h("span", { class: "dp", style: `--h:${hue};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px` },
+    handle.replace(/[^a-z0-9]/gi, "").slice(0, 1).toUpperCase() || "?");
+  const img = h("img", { alt: "", loading: "lazy", referrerpolicy: "no-referrer", src: `https://unavatar.io/${platform}/${encodeURIComponent(handle)}?fallback=false` });
+  img.onload = () => box.append(img);
+  img.onerror = () => img.remove();
+  return box;
+}
+const avatar = (handle: string) => dp("instagram", handle);
+
 function sellerCard(s: Seller) {
   const avg = s.ratingSum / Math.max(1, s.approvedCount);
-  return h("a", { class: "card seller-card", href: `#/s/${s.platform}/${s.handle}` },
-    avatar(s.handle),
-    h("div", {}, h("strong", {}, at(s.handle)), h("span", { class: "muted small" }, s.displayName ?? PLATFORMS[s.platform])),
-    h("div", { class: "rate" }, stars(avg, "sm"), h("span", { class: "small muted" }, `${s.approvedCount} review${s.approvedCount === 1 ? "" : "s"}`)),
+  return h("a", { class: "card mini-seller", href: `#/s/${s.platform}/${s.handle}` },
+    dp(s.platform, s.handle, 52),
+    h("strong", {}, at(s.handle)),
+    h("span", { class: "rate" }, "★ ", avg.toFixed(1), h("span", { class: "muted" }, ` · ${s.approvedCount}`)),
   );
 }
 
@@ -239,215 +265,221 @@ function cachedAgent(handle: string, platform: Platform): AgentResult | null {
   try { return JSON.parse(sessionStorage.getItem(agentCache(handle, platform)) ?? "null"); } catch { return null; }
 }
 
+const BAD: Outcome[] = ["never_delivered", "not_as_described"];
+/** The verdict comes from the data, never from the model. The AI only puts it into words. */
+function decideVerdict(reviews: Review[], agent: AgentResult | null): Brief["verdict"] {
+  const bad = reviews.filter((r) => BAD.includes(r.outcome) || r.rating <= 2).length;
+  const complaints = agent?.mentions.filter((m) => m.tone === "complaint").length ?? 0;
+  if (!reviews.length) return complaints ? "problems_reported" : "no_track_record";
+  if (bad / reviews.length >= 0.5) return "problems_reported";
+  if (bad || complaints) return "mixed";
+  return "good_track_record";
+}
+
 async function sellerPage(platform: Platform, handle: string) {
   handle = key(handle);
-  const head = h("section", { class: "seller-head card" });
-  const history = h("div", { class: "history" });
-  const agentBox = h("section", { class: "card agent", "aria-live": "polite" });
-  const briefBox = h("div", { "aria-live": "polite" });
-  const list = h("section", { class: "reviews", "aria-live": "polite" }, h("p", { class: "muted" }, "Loading reviews…"));
   const writeHref = `#/write/${platform}/${handle}`;
+  const statsEl = h("div", { class: "stats" });
+  const akaEl = h("div", { class: "aka" });
+  const nameEl = h("p", { class: "muted small" }, PLATFORMS[platform]);
+  const verdictEl = h("div", { "aria-live": "polite" });
+  const howEl = h("details", { class: "how-checked card", open: true }, h("summary", {}, "How we checked this"));
+  const howList = h("ol", { class: "trace" });
+  howEl.append(howList);
+  const feed = h("section", { class: "feed", "aria-live": "polite" });
+  const webFeed = h("section", { class: "feed" });
   fill(view,
-    h("div", { class: "page-top" }, h("a", { class: "back", href: "#/" }, icon("back", 16), "New search"), searchForm("", platform)),
-    h("div", { class: "seller-layout" },
-      h("div", { class: "main-col" }, head, briefBox, list),
-      h("aside", { class: "side-col" }, agentBox,
-        h("a", { class: "card chat-promo sm", href: "#/chat" }, icon("chat", 22), h("div", {}, h("strong", {}, `Chatting with ${at(handle)}?`), h("span", { class: "muted small" }, "Paste the chat to check it for warning signs.")), icon("arrow", 18))),
+    h("div", { class: "subbar" }, h("a", { class: "back", href: "#/", "aria-label": "Back" }, icon("back", 20)), searchForm("", platform, true)),
+    h("section", { class: "profile" },
+      dp(platform, handle, 88),
+      h("div", { class: "profile-id" },
+        h("h1", {}, at(handle)),
+        nameEl,
+        h("a", { class: "btn ghost small", href: profileUrl(platform, handle), target: "_blank", rel: "noopener" }, `Open on ${PLATFORMS[platform]}`, icon("out", 14)),
+      ),
+      statsEl,
+      akaEl,
     ),
-    h("a", { class: "fab primary", href: writeHref }, icon("pen", 18), "Review this seller"),
+    verdictEl,
+    h("div", { class: "feed-head" }, h("h2", {}, "Buyer reviews"), h("a", { class: "btn primary small", href: writeHref }, icon("pen", 16), "Write one")),
+    feed,
+    webFeed,
+    howEl,
   );
 
   let matches: Seller[] = [];
   let reviews: Review[] = [];
   let agent: AgentResult | null = null;
+  let searching = true;
   const id = sellerId(platform, handle);
   const primary = () => matches.find((s) => s.id === id) ?? matches.find((s) => s.handles.includes(handle)) ?? matches[0] ?? null;
 
-  const renderHead = () => {
-    const p = primary();
-    const n = reviews.length;
-    const avg = n ? reviews.reduce((a, r) => a + r.rating, 0) / n : 0;
-    const shown = p && p.handle !== handle ? p : null;
-    fill(head,
-      avatar(handle),
-      h("div", { class: "who" },
-        h("h1", {}, at(handle)),
-        h("p", { class: "muted" },
-          [agent?.displayName ?? p?.displayName, PLATFORMS[platform]].filter(Boolean).join(" · "), " · ",
-          h("a", { href: profileUrl(platform, handle), target: "_blank", rel: "noopener" }, "Open profile ", icon("out", 13))),
-        shown && h("p", { class: "note" }, `This name is linked to ${at(shown.handle)}, so their reviews are shown here too.`),
-      ),
-      h("div", { class: "score" },
-        ...(n ? [h("span", { class: "big" }, avg.toFixed(1)), stars(avg), h("span", { class: "small muted" }, `${n} approved review${n === 1 ? "" : "s"}`)]
-          : [h("span", { class: "small muted" }, "No reviews yet")]),
-      ),
-      history,
-    );
-    renderHistory();
-  };
-
   const earlierNames = () => {
-    const items: { name: string; k: string; tag: string; cls: string; evidence?: string }[] = [];
+    const items: { name: string; k: string; byAI: boolean }[] = [];
     const seen = new Set([handle]);
-    const add = (name: string, platformName: string, tag: string, cls: string, evidence?: string) => {
+    const add = (name: string, pl: string, byAI: boolean) => {
       const k = key(name);
       if (!k || seen.has(k)) return;
       seen.add(k);
-      items.push({ name: platformName === "business_name" ? name : at(name.replace(/^@/, "")), k, tag, cls, evidence });
+      items.push({ name: pl === "business_name" ? name : at(name.replace(/^@/, "")), k, byAI });
     };
     for (const s of matches) {
-      add(s.handle, s.platform, "Has reviews here", "rev");
-      for (const e of s.history ?? []) add(e.name, e.platform, e.source === "reviewer" ? "Confirmed by reviewers" : "Found by AI agent", e.source === "reviewer" ? "rev" : "ai", e.evidence);
+      add(s.handle, s.platform, false);
+      for (const e of s.history ?? []) add(e.name, e.platform, e.source === "agent");
     }
-    for (const p of agent?.previousNames ?? []) add(p.name, p.platform, "Found by AI agent", "ai", p.evidence);
+    for (const p of agent?.previousNames ?? []) add(p.name, p.platform, true);
     return items;
   };
 
-  const renderHistory = () => {
-    const items = earlierNames();
-    fill(history,
-      h("h2", { class: "label" }, icon("history", 16), "Name history"),
-      h("ul", {},
-        h("li", {}, h("strong", {}, at(handle)), h("span", { class: "tag now" }, "Current")),
-        ...items.map((i) => h("li", {}, h("strong", {}, i.name), h("span", { class: `tag ${i.cls}` }, i.tag), i.evidence && h("span", { class: "ev" }, i.evidence))),
-      ),
-      items.length ? null : h("p", { class: "small muted" }, agent ? "No earlier names found." : "The agent is looking for earlier names…"),
-    );
+  const renderProfile = () => {
+    const n = reviews.length;
+    const avg = n ? reviews.reduce((a, r) => a + r.rating, 0) / n : 0;
+    const names = earlierNames();
+    const display = agent?.displayName ?? primary()?.displayName;
+    fill(nameEl, [display, PLATFORMS[platform]].filter(Boolean).join(" · "));
+    fill(statsEl,
+      h("div", {}, h("strong", {}, n ? `★ ${avg.toFixed(1)}` : "–"), h("span", {}, "rating")),
+      h("div", {}, h("strong", {}, String(n)), h("span", {}, n === 1 ? "review" : "reviews")),
+      h("div", {}, h("strong", {}, searching && !names.length ? "…" : String(names.length)), h("span", {}, names.length === 1 ? "old name" : "old names")));
+    fill(akaEl, names.length
+      ? h("p", { class: "small" }, h("span", { class: "muted" }, "Also used: "), ...names.flatMap((x, i) => [i ? ", " : "", h("strong", {}, x.name)]),
+          primary() && primary()!.handle !== handle ? h("span", { class: "muted" }, ". Their reviews are included below.") : null)
+      : null);
   };
 
-  const renderReviews = () => {
-    renderHead();
+  const renderFeed = () => {
+    renderProfile();
     if (!reviews.length) {
-      fill(list,
-        h("div", { class: "empty card" },
-          icon("pen", 28),
-          h("h2", {}, `No reviews for ${at(handle)} yet`),
-          h("p", { class: "muted" }, "Bought from this seller? Your review, with a receipt or chat as proof, helps the next buyer decide. It takes two minutes and you don't need an account."),
-          h("a", { class: "btn primary", href: writeHref }, "Write the first review"),
-        ),
-      );
+      fill(feed, h("div", { class: "empty" },
+        h("p", {}, h("strong", {}, "No reviews yet.")),
+        h("p", { class: "muted" }, "Bought from this seller? Tell others how it went. Add your receipt or chat as proof. No sign-up."),
+        h("a", { class: "btn primary", href: writeHref }, "Write the first review")));
       return;
     }
-    fill(list, h("h2", { class: "section-title" }, "Reviews"), ...reviews.map((r) => reviewCard(r, r.sellerHandle !== handle ? r.sellerHandle : null)));
+    fill(feed, ...reviews.map((r) => reviewCard(r, r.sellerHandle !== handle ? r.sellerHandle : null)));
   };
 
-  // ----- The agent. Each step shows where it ran: your device, the cloud, or our database. -----
-  async function runAgentSteps(forceWeb: boolean) {
-    const trace = h("ol", { class: "trace" });
-    const findings = h("div", { class: "findings" });
-    fill(agentBox,
-      h("div", { class: "row" }, h("h2", { class: "label" }, icon("agent", 16), "Seller agent"), h("button", { class: "ghost small", onclick: () => runAgentSteps(true) }, "Run again")),
-      trace, findings);
-    const step = (label: string) => {
-      const text = h("span", { class: "t" }, label);
-      const li = h("li", { class: "doing" }, text);
-      trace.append(li);
-      return {
-        done(msg: string, badge?: Node) { li.className = "done"; text.textContent = msg; if (badge) li.append(badge); },
-        fail(msg: string) { li.className = "fail"; text.textContent = msg; },
-      };
+  const renderVerdict = (b: Brief | null, verdict: Brief["verdict"]) => {
+    const [label, cls] = AGENT_VERDICT[verdict];
+    const plain: Record<Brief["verdict"], string> = {
+      no_track_record: "Nobody has reviewed this seller on Confam yet. That doesn't mean they're bad, just unknown.",
+      good_track_record: "Buyers who reviewed this seller mostly got what they paid for.",
+      mixed: "Some buyers had problems with this seller.",
+      problems_reported: "Several buyers reported problems with this seller.",
     };
+    const tips: Record<Brief["verdict"], string> = {
+      no_track_record: "Ask to pay on delivery, or pay a small part first. Never pay into an account in someone else's name without asking why.",
+      good_track_record: "Still pay into an account in the seller's own or business name, and keep your receipt.",
+      mixed: "Read the reviews below, and ask to pay on delivery if you can.",
+      problems_reported: "Be careful. Ask to pay on delivery, or buy from someone you can meet.",
+    };
+    fill(verdictEl, h("section", { class: `verdict-card ${cls}` },
+      h("div", { class: "row" }, h("span", { class: "verdict-label" }, label), b ? ranChip(b) : null),
+      h("p", { class: "verdict-text" }, b?.headline ? safe(b.headline) : plain[verdict]),
+      b?.points.length ? h("ul", {}, ...b.points.map((p) => h("li", {}, safe(p)))) : null,
+      h("p", { class: "tip" }, h("strong", {}, "Before you pay: "), b?.nextStep ? safe(b.nextStep) : tips[verdict]),
+    ));
+  };
 
-    // 1. (when the buyer started from a screenshot) Read it on the device.
-    const shot = sessionStorage.getItem(`shot:${handle}`);
-    if (shot) {
-      const s = JSON.parse(shot);
-      step("").done(`Read ${at(handle)} from your screenshot`, ranChip(s));
-    }
+  // ----- The agent. Each step says where it ran: on this device, in the cloud, or our database. -----
+  const step = (label: string) => {
+    const text = h("span", { class: "t" }, label);
+    const li = h("li", { class: "doing" }, text);
+    howList.append(li);
+    return {
+      done(msg: string, badge?: Node) { li.className = "done"; text.textContent = msg; if (badge) li.append(badge); },
+      skip(msg: string) { li.className = "skip"; text.textContent = msg; },
+    };
+  };
+  fill(verdictEl, h("section", { class: "verdict-card none loading" }, h("p", { class: "verdict-text" }, `Checking ${at(handle)}…`)));
+  renderProfile();
+  fill(feed, h("p", { class: "muted small" }, "Loading reviews…"));
 
-    // 2. Our database: reviews under this exact name.
-    const s2 = step(`Checking reviews under ${at(handle)}`);
+  const shot = sessionStorage.getItem(`shot:${handle}`);
+  if (shot) step("").done("Read the username from your screenshot", ranChip(JSON.parse(shot)));
+
+  const s1 = step("Looking for reviews on Confam");
+  try {
+    matches = await findSellers([handle]);
+    reviews = await approvedReviews(matches.map((m) => m.id));
+    renderFeed();
+    s1.done(`Looked for reviews on Confam: ${reviews.length} found`, dbTag());
+  } catch (e) {
+    s1.skip("Couldn't load reviews right now");
+    fill(feed, errorBox(e));
+  }
+
+  const s2 = step("Searching Google for old names and posts about them");
+  const p = primary();
+  const saved = (p?.agent && Date.now() - (p.agent.checkedAt?.toMillis?.() ?? 0) < AGENT_TTL ? p.agent : null) ?? cachedAgent(handle, platform);
+  if (saved) {
+    agent = saved;
+    s2.done(`Searched Google recently: ${countNames(saved)}`, h("span", { class: "chip cloud" }, "Cloud"));
+  } else {
     try {
-      matches = await findSellers([handle]);
-      reviews = await approvedReviews(matches.map((m) => m.id));
-      renderReviews();
-      s2.done(`Found ${reviews.length} approved review${reviews.length === 1 ? "" : "s"} under ${at(handle)}`, dbTag());
+      const r = await runAgent(handle, PLATFORMS[platform]);
+      agent = r;
+      sessionStorage.setItem(agentCache(handle, platform), JSON.stringify(r));
+      s2.done(`Searched Google: ${countNames(r)}`, ranChip(r, "Cloud + Google"));
+      const pr = primary();
+      if (pr) saveAgent(pr.id, stripRan(r)).catch((e) => console.warn("Couldn't save agent result", e));
     } catch (e) {
-      s2.fail(`Couldn't load reviews: ${errorText(e)}`);
-      fill(list, errorBox(e));
+      console.warn("Web search failed", e);
+      s2.skip("Google search isn't available right now");
     }
+  }
+  searching = false;
+  if (agent) renderWeb(webFeed, agent);
+  renderProfile();
 
-    // 3. Cloud + Google Search: earlier names and what people say online. Cached for 3 days.
-    const s3 = step(`Searching the web for ${at(handle)}'s earlier names`);
-    const p = primary();
-    const saved = forceWeb ? null : (p?.agent && Date.now() - (p.agent.checkedAt?.toMillis?.() ?? 0) < AGENT_TTL ? p.agent : null) ?? cachedAgent(handle, platform);
-    if (saved) {
-      agent = saved;
-      s3.done(`Used a recent web search: ${countNames(saved)}`, h("span", { class: "chip cloud" }, "Cloud, saved"));
-    } else {
-      try {
-        const r = await runAgent(handle, PLATFORMS[platform]);
-        agent = r;
-        sessionStorage.setItem(agentCache(handle, platform), JSON.stringify(r));
-        s3.done(`Searched the web: ${countNames(r)}`, ranChip(r, "Cloud + Google Search"));
-        const pr = primary();
-        if (pr) saveAgent(pr.id, stripRan(r)).catch((e) => console.warn("Couldn't save agent result", e));
-      } catch (e) {
-        s3.fail(`Web search didn't work: ${errorText(e)}`);
-      }
+  const names = earlierNames();
+  if (names.length) {
+    const s3 = step(`Looking for reviews under ${names.length} old name${names.length === 1 ? "" : "s"}`);
+    try {
+      const more = await findSellers(names.map((n) => n.k));
+      for (const m of more) if (!matches.some((x) => x.id === m.id)) matches.push(m);
+      const before = reviews.length;
+      reviews = await approvedReviews(matches.map((m) => m.id));
+      renderFeed();
+      const added = reviews.length - before;
+      s3.done(added ? `Found ${added} more review${added === 1 ? "" : "s"} under old names` : "No reviews under old names", dbTag());
+    } catch {
+      s3.skip("Couldn't check old names right now");
     }
-    if (agent) renderFindings(findings, agent);
-    renderHistory();
+  }
 
-    // 4. Our database again: reviews filed under any earlier name.
-    const names = earlierNames();
-    if (names.length) {
-      const s4 = step(`Checking reviews under ${names.length} earlier name${names.length === 1 ? "" : "s"}`);
-      try {
-        const more = await findSellers(names.map((n) => n.k));
-        for (const m of more) if (!matches.some((x) => x.id === m.id)) matches.push(m);
-        const before = reviews.length;
-        reviews = await approvedReviews(matches.map((m) => m.id));
-        renderReviews();
-        const added = reviews.length - before;
-        s4.done(added ? `Found ${added} more review${added === 1 ? "" : "s"} under earlier names` : "No more reviews under earlier names", dbTag());
-      } catch (e) {
-        s4.fail(`Couldn't check earlier names: ${errorText(e)}`);
-      }
-    }
-
-    // 5. On the device: the buyer's brief.
-    const s5 = step("Writing your brief");
-    fill(briefBox, h("section", { class: "card brief pending" }, h("p", { class: "muted" }, "The agent is writing your brief…")));
+  const verdict = decideVerdict(reviews, agent);
+  if (verdict === "no_track_record") {
+    renderVerdict(null, verdict);
+  } else {
+    const s4 = step("Writing a short summary for you");
     try {
       const b = await writeBrief({
-        handle, platform: PLATFORMS[platform],
+        verdict, handle, platform: PLATFORMS[platform],
         reviews: reviews.map((r) => ({ rating: r.rating, outcome: OUTCOMES[r.outcome], text: r.text })),
         names: earlierNames().map((n) => n.name),
         web: agent ? { summary: agent.summary, mentions: agent.mentions } : null,
       });
-      s5.done("Wrote your brief", ranChip(b));
-      fill(briefBox, renderBrief(b));
-    } catch (e) {
-      s5.fail(`Couldn't write the brief: ${errorText(e)}`);
-      fill(briefBox);
+      s4.done("Wrote this summary", ranChip(b));
+      renderVerdict(b, verdict);
+    } catch {
+      s4.skip("Summary not available");
+      renderVerdict(null, verdict);
     }
   }
-
-  renderHead();
-  await runAgentSteps(false);
+  howEl.open = false;
 }
 
 const AGENT_VERDICT: Record<Brief["verdict"], [string, string]> = {
   good_track_record: ["Good track record", "good"],
-  mixed: ["Mixed reports", "warn"],
+  mixed: ["Mixed reviews", "warn"],
   problems_reported: ["Problems reported", "bad"],
-  no_track_record: ["No track record yet", "none"],
+  no_track_record: ["No reviews yet", "none"],
 };
-function renderBrief(b: Brief) {
-  const [label, cls] = AGENT_VERDICT[b.verdict] ?? AGENT_VERDICT.no_track_record;
-  return h("section", { class: `card brief ${cls}` },
-    h("div", { class: "row" }, h("h2", { class: "label" }, icon("agent", 16), "Agent's brief"), ranChip(b)),
-    h("span", { class: `verdict ${cls}` }, label),
-    h("p", { class: "headline" }, safe(b.headline)),
-    b.points.length ? h("ul", {}, ...b.points.map((p) => h("li", {}, safe(p)))) : null,
-    b.nextStep && h("p", { class: "next" }, h("strong", {}, "Before you pay: "), safe(b.nextStep)),
-  );
-}
-const dbTag = () => h("span", { class: "chip db" }, "Database");
+const dbTag = () => h("span", { class: "chip db" }, "Confam");
 const countNames = (a: AgentResult) => {
   const n = a.previousNames.length, m = a.mentions.length;
-  return `${n} earlier name${n === 1 ? "" : "s"}, ${m} mention${m === 1 ? "" : "s"} online`;
+  return `${n} old name${n === 1 ? "" : "s"}, ${m} post${m === 1 ? "" : "s"}`;
 };
 
 function stripRan(a: AgentResult & Partial<Ran>): AgentResult {
@@ -455,32 +487,35 @@ function stripRan(a: AgentResult & Partial<Ran>): AgentResult {
   return rest;
 }
 
-function renderFindings(box: HTMLElement, a: AgentResult) {
-  const tones = { complaint: "Complaint", positive: "Positive", neutral: "Mention" };
+function renderWeb(box: HTMLElement, a: AgentResult) {
+  if (!a.mentions.length) return fill(box);
+  const tones = { complaint: "Complaint", positive: "Good", neutral: "Mention" };
   const widget = h("div", { class: "gsearch" });
   if (a.searchWidget) widget.attachShadow({ mode: "open" }).innerHTML = a.searchWidget; // Google-provided, required with grounding
   fill(box,
-    h("h3", { class: "label sm" }, "What the web says"),
-    h("p", {}, safe(a.summary) || "Nothing found on the web about this seller. That's normal for small sellers."),
-    a.mentions.length ? h("ul", { class: "mentions" }, ...a.mentions.map((m) => h("li", { class: m.tone }, h("span", { class: "tone" }, tones[m.tone] ?? "Mention"), h("span", {}, safe(m.what)), h("span", { class: "src" }, m.source)))) : null,
-    a.sources.length ? h("details", { class: "sources" }, h("summary", {}, `${a.sources.length} sources`), h("ul", {}, ...a.sources.map((s) => h("li", {}, h("a", { href: s.uri, target: "_blank", rel: "noopener" }, s.title))))) : null,
+    h("div", { class: "feed-head" }, h("h2", {}, "What people say online"), h("span", { class: "chip cloud" }, "Found by AI")),
+    ...a.mentions.map((m) => h("article", { class: "comment" },
+      h("span", { class: `dp web ${m.tone}` }, icon("globe", 18)),
+      h("div", { class: "bubble" },
+        h("div", { class: "who" }, h("strong", {}, m.source || "Online"), h("span", { class: `pill-tone ${m.tone}` }, tones[m.tone] ?? "Mention")),
+        h("p", {}, safe(m.what))))),
+    a.sources.length ? h("details", { class: "sources small" }, h("summary", {}, `Sources (${a.sources.length})`), h("ul", {}, ...a.sources.map((s) => h("li", {}, h("a", { href: s.uri, target: "_blank", rel: "noopener" }, s.title))))) : null,
     widget,
-    h("p", { class: "small muted" }, "The agent reports what's public online. It can be wrong; reviews with proof are the stronger signal."),
   );
 }
 
 function reviewCard(r: Review, under: string | null) {
-  return h("article", { class: "card review" },
-    h("div", { class: "review-top" },
-      stars(r.rating),
+  return h("article", { class: "comment" },
+    h("span", { class: "dp buyer" }, icon("user", 18)),
+    h("div", { class: "bubble" },
+      h("div", { class: "who" }, h("strong", {}, "Verified buyer"), stars(r.rating, "sm"), h("span", { class: "muted small" }, day(r))),
       h("span", { class: `outcome ${r.outcome}` }, OUTCOMES[r.outcome]),
-      h("span", { class: "small muted" }, day(r)),
+      under && h("p", { class: "small muted" }, `When the seller was called ${at(under)}`),
+      (r.item || r.amount) && h("p", { class: "item" }, [r.item, r.amount ? naira(r.amount) : ""].filter(Boolean).join(" · ")),
+      h("p", { class: "text" }, r.text),
+      r.proofs.length ? h("div", { class: "proofs" }, ...r.proofs.map(proofThumb)) : null,
+      h("p", { class: "verified small" }, icon("shield", 14), r.approvedBy === "ai" ? "Proof checked by AI" : "Proof checked by a person"),
     ),
-    under && h("p", { class: "note small" }, `Written when the seller was ${at(under)}`),
-    (r.item || r.amount) && h("p", { class: "item" }, [r.item, r.amount ? naira(r.amount) : ""].filter(Boolean).join(" · ")),
-    h("p", { class: "text" }, r.text),
-    h("div", { class: "proofs" }, ...r.proofs.map(proofThumb)),
-    h("p", { class: "verified small" }, icon("shield", 15), r.approvedBy === "ai" ? "Proof checked by AI" : "Proof checked by a moderator"),
   );
 }
 

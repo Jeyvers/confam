@@ -267,20 +267,21 @@ export async function readSellerShot(img: Blob): Promise<{ handle: string | null
 export type Brief = { verdict: "good_track_record" | "mixed" | "problems_reported" | "no_track_record"; headline: string; points: string[]; nextStep: string } & Ran;
 
 export async function writeBrief(f: {
-  handle: string; platform: string; reviews: { rating: number; outcome: string; text: string }[];
+  verdict: Brief["verdict"]; handle: string; platform: string; reviews: { rating: number; outcome: string; text: string }[];
   names: string[]; web: { summary: string; mentions: { what: string; tone: string }[] } | null;
 }): Promise<Brief> {
   const n = f.reviews.length;
   const avg = n ? f.reviews.reduce((a, r) => a + r.rating, 0) / n : 0;
   const web = f.web ? [f.web.summary, ...f.web.mentions.slice(0, 5).map((m) => `(${m.tone}) ${m.what}`)].filter(Boolean).join(" | ") : "not checked";
   const prompt = briefPrompt
+    .replace("{{VERDICT}}", f.verdict)
     .replace("{{HANDLE}}", f.handle).replace("{{PLATFORM}}", f.platform)
     .replace("{{COUNT}}", String(n)).replace("{{AVG}}", n ? `, average ${avg.toFixed(1)}/5` : "")
     .replace("{{REVIEWS}}", f.reviews.slice(0, 12).map((r, i) => `${i + 1}. ${r.rating}/5, ${r.outcome}: ${r.text.slice(0, 300)}`).join("\n") || "(none)")
     .replace("{{NAMES}}", f.names.join(", ") || "none")
     .replace("{{WEB}}", web.slice(0, 1500));
   const r = await hybrid(strip(briefSchemaRaw), prompt);
-  return { verdict: r.json.verdict ?? "no_track_record", headline: r.json.headline ?? "", points: (r.json.points ?? []).slice(0, 3), nextStep: r.json.nextStep ?? "", source: r.source, ms: r.ms };
+  return { verdict: f.verdict, headline: r.json.headline ?? "", points: (r.json.points ?? []).slice(0, 3), nextStep: r.json.nextStep ?? "", source: r.source, ms: r.ms };
 }
 
 // ---------- 6. Check a chat: warning signs before paying ----------
