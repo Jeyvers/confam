@@ -6,10 +6,10 @@
 Entry for **#BuildHybridAI 2026** (Web / Chrome). Licensed under Apache-2.0.
 
 ## Why
-In Nigeria, most social commerce happens on Instagram and TikTok and is paid by bank transfer, which has no buyer protection. A buyer has no way to see whether others got what they paid for, and a seller with bad reviews can simply change their handle and start again.
+In Nigeria, 83% of consumers have bought directly through social media, and 57% of scam victims say the scam happened on social media (Visa Stay Secure 2026). In Nigeria, most social commerce happens on Instagram and TikTok and is paid by bank transfer, which has no buyer protection. A buyer has no way to see whether others got what they paid for, and a seller with bad reviews can simply change their handle and start again.
 
 ## What it does
-1. **Search a seller.** Paste an @handle or profile link.
+1. **Search a seller.** Paste an @handle or profile link, or upload a screenshot of their profile or chat.
 2. **Seller agent finds the name history.** A Gemini agent with Google Search grounding looks for the seller's earlier handles and business names, plus what buyers say about them online. The app then pulls reviews filed under **every** one of those names, so a new handle can't hide old reviews.
 3. **Read reviews with proof.** Each review shows its receipts, chats or photos of what arrived. Nothing is public until a moderator approves it.
 4. **No reviews yet? Write the first one.** No sign-up needed. Choose a rating and an outcome, write what happened, and add 1–4 proof screenshots. You can **cover your details** (drag boxes over phone or account numbers) before upload. That redaction happens in the browser.
@@ -18,6 +18,20 @@ In Nigeria, most social commerce happens on Instagram and TikTok and is paid by 
 
 ## How Firebase AI Logic is used (hybrid)
 All AI calls go through the Firebase AI Logic web SDK (`firebase/ai`), with App Check. See `web/src/ai.ts`.
+
+**The seller agent is hybrid.** Every step shows live where it ran:
+
+| Agent step | Where | Why there |
+|---|---|---|
+| 1. Read the seller from a screenshot (optional) | On device (`PREFER_ON_DEVICE`, image input) | The buyer's screenshot never leaves their phone or laptop |
+| 2. Check reviews under this handle | Firestore | |
+| 3. Search the web for earlier handles, business names and buyer mentions | Cloud (`ONLY_IN_CLOUD` + Google Search grounding) | Needs live web search, which Gemini Nano doesn't have |
+| 4. Check reviews under every earlier name | Firestore | |
+| 5. Write the buyer's brief: verdict, key facts, "before you pay" tip | On device (`PREFER_ON_DEVICE`) | What a buyer is checking stays private; free and instant on Chrome |
+
+On phones and browsers without Gemini Nano, steps 1 and 5 run in the cloud instead, with the same code and schema.
+
+Other AI jobs:
 
 | Job | Inference mode | Why there |
 |---|---|---|

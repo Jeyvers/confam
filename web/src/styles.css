@@ -306,3 +306,30 @@ dialog.cover::backdrop { background: rgba(18,19,26,.6); }
 .flags .tag { justify-self: start; }
 .privacy summary { cursor: pointer; color: var(--muted); }
 .privacy pre { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius: 8px; font-size: 13px; max-height: 240px; overflow: auto; }
+
+/* ---------- agent trace + brief ---------- */
+.trace { list-style: none; padding: 0; margin: 4px 0 14px; display: grid; gap: 10px; font-size: 14px; counter-reset: s; }
+.trace li { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; row-gap: 4px; align-items: start; color: var(--muted); }
+.trace li::before { content: ""; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 2px solid var(--line); grid-row: span 2; }
+.trace li > .chip { grid-column: 2; justify-self: start; }
+.trace li.doing { color: var(--ink); font-weight: 600; }
+.trace li.doing::before { border-color: var(--brand); border-right-color: transparent; animation: spin .8s linear infinite; }
+.trace li.done { color: var(--ink); }
+.trace li.done::before { background: var(--good) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/10px no-repeat; border-color: var(--good); }
+.trace li.fail { color: var(--bad); }
+.trace li.fail::before { border-color: var(--bad); background: var(--bad-tint); }
+.chip.db { background: var(--good-tint); color: var(--good); }
+.findings { border-top: 1px solid var(--line); padding-top: 4px; }
+.brief { display: grid; gap: 8px; border-left: 6px solid var(--line); }
+.brief.good { border-left-color: var(--good); }
+.brief.warn { border-left-color: var(--warn); }
+.brief.bad { border-left-color: var(--bad); }
+.brief .row { justify-content: space-between; }
+.brief .label { margin: 0; }
+.brief .verdict { justify-self: start; }
+.verdict.none { background: var(--line); color: var(--muted); }
+.brief .headline { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.brief ul { margin: 0; padding-left: 20px; }
+.brief .next { margin: 0; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.shot-row { padding-left: 18px; }
+.linkish { color: var(--brand); text-decoration: underline; cursor: pointer; font-weight: 600; }

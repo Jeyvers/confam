@@ -1,0 +1,10 @@
+{
+  "$comment": "Agent step 1 (on-device first): read the seller's handle from a screenshot.",
+  "type": "object",
+  "required": ["handle", "platform", "businessName"],
+  "properties": {
+    "handle": { "type": ["string", "null"] },
+    "platform": { "type": "string", "enum": ["instagram", "tiktok", "unknown"] },
+    "businessName": { "type": ["string", "null"] }
+  }
+}

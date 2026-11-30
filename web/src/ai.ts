@@ -2,6 +2,8 @@
 //
 // | Job                         | Mode                 | Why                                                        |
 // |-----------------------------|----------------------|------------------------------------------------------------|
+// | Agent 1: read a screenshot | PREFER_ON_DEVICE     | The buyer's screenshot never leaves the device.            |
+// | Agent 5: buyer's brief      | PREFER_ON_DEVICE     | What the buyer is checking stays private; free and fast.   |
 // | Review text check           | PREFER_ON_DEVICE     | The draft stays on the buyer's device; works offline.      |
 // | Proof triage (per image)    | PREFER_ON_DEVICE     | Instant label + "cover your details" warning, private.     |
 // | Review summary              | PREFER_ON_DEVICE     | Free and fast on Chrome; phones fall back to the cloud.    |
@@ -30,6 +32,10 @@ import extractionSchemaRaw from "../../shared/schemas/extraction.json";
 import maskSchemaRaw from "../../shared/schemas/mask.json";
 import extractPrompt from "../../shared/prompts/extract.md?raw";
 import maskPrompt from "../../shared/prompts/mask.md?raw";
+import readSellerSchemaRaw from "../../shared/schemas/read-seller.json";
+import briefSchemaRaw from "../../shared/schemas/brief.json";
+import readSellerPrompt from "../../shared/prompts/read-seller.md?raw";
+import briefPrompt from "../../shared/prompts/brief.md?raw";
 import { maskChat, maskTerms, detectLanguage, phraseFlags, LONG_CHAT_CHARS, type Masked } from "./privacy";
 
 type Mode = (typeof InferenceMode)[keyof typeof InferenceMode];
@@ -231,6 +237,32 @@ export async function summarize(reviews: { rating: number; outcome: string; text
   const list = reviews.slice(0, 25).map((r, i) => `${i + 1}. ${r.rating}/5, ${r.outcome}: ${r.text.slice(0, 400)}`).join("\n");
   const r = await hybrid(strip(summarySchemaRaw), summaryPrompt.replace("{{REVIEWS}}", list));
   return { summary: r.json.summary ?? "", source: r.source, ms: r.ms };
+}
+
+// ---------- 7. Seller agent, first and last steps (on-device first) ----------
+
+export async function readSellerShot(img: Blob): Promise<{ handle: string | null; platform: "instagram" | "tiktok" | "unknown"; businessName: string | null } & Ran> {
+  const r = await hybrid(strip(readSellerSchemaRaw), [readSellerPrompt, await toPart(img)], true);
+  return { handle: r.json.handle ?? null, platform: r.json.platform ?? "unknown", businessName: r.json.businessName ?? null, source: r.source, ms: r.ms };
+}
+
+export type Brief = { verdict: "good_track_record" | "mixed" | "problems_reported" | "no_track_record"; headline: string; points: string[]; nextStep: string } & Ran;
+
+export async function writeBrief(f: {
+  handle: string; platform: string; reviews: { rating: number; outcome: string; text: string }[];
+  names: string[]; web: { summary: string; mentions: { what: string; tone: string }[] } | null;
+}): Promise<Brief> {
+  const n = f.reviews.length;
+  const avg = n ? f.reviews.reduce((a, r) => a + r.rating, 0) / n : 0;
+  const web = f.web ? [f.web.summary, ...f.web.mentions.slice(0, 5).map((m) => `(${m.tone}) ${m.what}`)].filter(Boolean).join(" | ") : "not checked";
+  const prompt = briefPrompt
+    .replace("{{HANDLE}}", f.handle).replace("{{PLATFORM}}", f.platform)
+    .replace("{{COUNT}}", String(n)).replace("{{AVG}}", n ? `, average ${avg.toFixed(1)}/5` : "")
+    .replace("{{REVIEWS}}", f.reviews.slice(0, 12).map((r, i) => `${i + 1}. ${r.rating}/5, ${r.outcome}: ${r.text.slice(0, 300)}`).join("\n") || "(none)")
+    .replace("{{NAMES}}", f.names.join(", ") || "none")
+    .replace("{{WEB}}", web.slice(0, 1500));
+  const r = await hybrid(strip(briefSchemaRaw), prompt);
+  return { verdict: r.json.verdict ?? "no_track_record", headline: r.json.headline ?? "", points: (r.json.points ?? []).slice(0, 3), nextStep: r.json.nextStep ?? "", source: r.source, ms: r.ms };
 }
 
 // ---------- 6. Check a chat: warning signs before paying ----------

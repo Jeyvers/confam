@@ -1,0 +1,11 @@
+{
+  "$comment": "Agent final step (on-device first): the buyer's brief.",
+  "type": "object",
+  "required": ["verdict", "headline", "points", "nextStep"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["good_track_record", "mixed", "problems_reported", "no_track_record"] },
+    "headline": { "type": "string" },
+    "points": { "type": "array", "items": { "type": "string" } },
+    "nextStep": { "type": "string" }
+  }
+}
